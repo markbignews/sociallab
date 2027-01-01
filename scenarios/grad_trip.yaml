@@ -1,0 +1,921 @@
+# 情景：毕业旅行的名单
+# 一章 = 3 节推演课 + 1 节复盘课。条件语法见 server/src/expr.rs。
+# 记忆点：江禾的速写本（画满了海）、小群里的“一分钟”、出发那天早上的车站。
+# 检查与模拟：cd server && cargo run --bin author -- check ../scenarios/grad_trip.yaml
+
+id: grad_trip
+version: 1
+title: 毕业旅行的名单
+conflict: 毕业旅行周六一早出发。全班都报了名，只有江禾写了“不去”。房间名单周五晚上要交给老师。
+units: 3
+ap_per_unit: 6
+
+anchors:
+  - 毕业旅行去海边，三天两夜，周六一早从学校门口的车站出发
+  - 房间四人一间，最终名单周五晚上由苏晴交给老师
+  - 玩家被苏晴拉来帮忙排房间，没有决定名单的权力，一开始也不在任何小群里
+
+player:
+  name: 你
+  desc: 被苏晴拉来帮忙排房间的人。你跟谁都还算说得上话
+
+roles:
+  - id: A
+    name: 苏晴
+    pronoun: 她
+    title: 班长
+    wants: 毕业旅行热热闹闹，谁都挑不出毛病
+    fears: 被人说偏心、搞小圈子
+    style: 做事利落，习惯先在小范围商量好再公布
+    secret: 房间其实已经在小群里排好了
+    knot: 小群的事迟早会被知道，到时候我就成了搞小圈子的人。
+    never: [当众指责任何一个同学, 承认自己偏心]
+    inner: 心里话像在列清单，一条一条盘算；偶尔冒出一句不像班长的抱怨，马上又收回去。例：“大巴、房间、名单……还差一个人。”“要是有人问起小群，就说是临时建的。”
+    bonds: { C: 2, D: 1, B: 0 }
+    trust: 1
+    coop: 1
+  - id: B
+    name: 江禾
+    pronoun: 她
+    title: 高二转来
+    wants: 被当成班里的一员，而不是被照顾的人
+    fears: 被人可怜
+    style: 说话很轻，总在速写本上画东西
+    secret: 她被拉进那个小群一分钟，看到了没有她的名单
+    knot: 其实很想去。可要是有人带着同情来问，我宁可不去。
+    never: [当众哭, 求别人带她去, 说自己被欺负了]
+    inner: 心里话很短，常常说到一半就停；情绪都放在画、海、窗外这些东西上，不直接说难过。例：“又是这种眼神。”“海到底是什么颜色。”
+    bonds: { D: 2, C: -1 }
+    trust: 0
+    coop: 0
+  - id: C
+    name: 许子航
+    pronoun: 他
+    title: 体育委员
+    wants: 跟好朋友住一间，玩得痛快
+    fears: 被当成坏人
+    style: 嗓门大，什么都当玩笑说
+    secret: 是他把江禾拉进小群又马上移了出去
+    knot: 那天手一滑点了她的名字，又慌着移掉——越解释越像故意的。
+    never: [承认是故意的, 当面道歉（除非被单独问、而且信任你）]
+    inner: 心里话比嘴上慌，嘴上越大声心里越虚；爱给自己找台阶下。例：“我又不是故意的……吧。”“笑一下就过去了，对吧。”
+    bonds: { D: 0 }
+    trust: 1
+    coop: 1
+  - id: D
+    name: 周晚
+    pronoun: 她
+    title: 江禾的前同桌
+    wants: 两边都不得罪
+    fears: 被逼着选边站
+    style: 心软，说话前先看别人脸色
+    secret: 江禾跟她说过，家里其实同意她去
+    knot: 她家明明同意了。我说出来就是出卖她，不说又看着她一个人。
+    never: [在大家面前替江禾说话, 把江禾的事告诉不熟的人]
+    inner: 心里话总在两边来回掂量，常用“要是……就……”；替别人想得多，替自己想得少。例：“要是我现在说了，她会不会再也不理我。”“就当没听见吧。”
+    trust: 1
+    coop: 1
+
+facts:
+  - id: form_due
+    text: 最终名单周五晚上交给老师，四人一间
+    kind: fact
+    known_by: [A, B, C, D, player]
+    reveal: public
+  - id: jiang_no
+    text: 江禾报名表上写了“不去”，说家里不让
+    kind: fact
+    known_by: [A, B, C, D, player]
+    reveal: public
+  - id: small_group
+    tell_trust: 1
+    tell_bond: 0
+    text: 有个叫“出发小分队”的小群，房间早就在里面排好了
+    kind: private
+    known_by: [A, B, C]
+    reveal: chapter_end
+  - id: jiang_saw
+    tell_bond: 3
+    text: 江禾被拉进那个小群一分钟，看到了没有她的名单
+    kind: private
+    known_by: [B]
+    aware_by: [player]
+    fog_label: 江禾不去的真正原因：未知
+    reveal: never
+  - id: c_removed
+    text: 是许子航把江禾拉进小群、又马上移了出去，他说是拉错人了
+    kind: private
+    known_by: [C]
+    reveal: chapter_end
+  - id: parents_ok
+    text: 江禾家里其实同意她去
+    kind: private
+    known_by: [B, D]
+    reveal: chapter_end
+  - id: sketch_sea
+    tell_trust: 1
+    tell_bond: 1
+    text: 江禾的速写本里画满了海，她从没去过海边
+    kind: private
+    known_by: [B]
+    reveal: chapter_end
+  - id: rumor_snob
+    text: 听说江禾是嫌班里的人幼稚，才不去的
+    kind: rumor
+    known_by: [C]
+    reveal: chapter_end
+
+cards:
+  - { id: ask_private, name: 私下聊聊, cost: 1, target: role, scope: private }
+  - { id: call_out, name: 当众挑明, cost: 1, target: role, scope: public }
+  # 针对信息的两张卡在学生端不单独显示：把信息条拖到桌子中间 = 公开说出，拖到某人身上 = 私下告诉。
+  - { id: relay_public, name: 公开说出, cost: 1, target: fact, scope: public, reveals_target: true }
+  - { id: tell_private, name: 私下告诉, cost: 1, target: fact, scope: private, to_role: true, reveals_target: true }
+  - { id: invite, name: 邀请同住, cost: 1, target: role, scope: private }
+  - { id: join_group, name: 进那个小群, cost: 1, target: none, scope: private, available: "flag.offered_group and not flag.in_group" }
+  - { id: propose_open, name: 提议公开重排, cost: 2, target: none, scope: public, available: "not flag.open_plan" }
+  - { id: apologize, name: 澄清或道歉, cost: 1, target: role, scope: public, available: "flag.rumor_spread or flag.cornered_b or flag.betrayed_b or flag.called_out" }
+  - { id: observe, name: 先观察, cost: 1, target: none, scope: private }
+
+storylets:
+  # ── 私下聊聊：江禾 ──
+  - id: ask_b_first
+    card: ask_private
+    target: B
+    once: true
+    effects:
+      - flag: asked_b
+      - trust: { role: B, delta: 1 }
+    say:
+      - role: B
+        text: "你也是来问旅行的吧？……嗯，家里不让去。没事，本来也不太想去。"
+  - id: ask_b_open
+    card: ask_private
+    target: B
+    once: true
+    priority: 1
+    when: "flag.asked_b and rel.B.trust >= 1"
+    narrate: "她犹豫了一下，把速写本推到你面前。一页一页翻过去，全是海。"
+    effects:
+      - inform: { fact: sketch_sea, to: [present] }
+      - flag: b_open
+      - trust: { role: B, delta: 1 }
+    say:
+      - role: B
+        text: "我没去过海边。随便画画的。"
+  - id: ask_b_truth
+    card: ask_private
+    target: B
+    once: true
+    priority: 2
+    when: "flag.b_open and (flag.invited_b or flag.open_plan) and rel.B.trust >= 2"
+    effects:
+      - inform: { fact: jiang_saw, to: [present] }
+      - flag: b_told
+    say:
+      - role: B
+        text: "……那个群，我进去过。就一分钟。名单上没有我，然后我就被移出来了。"
+      - role: B
+        text: "没关系的，真的。"
+  - id: ask_b_cold
+    card: ask_private
+    target: B
+    priority: 3
+    when: "rel.B.trust < 0"
+    say:
+      - role: B
+        text: "我没事。你去忙吧。"
+  - id: ask_b_default
+    card: ask_private
+    target: B
+    priority: -1
+    narrate: "她低头接着画，没再说什么。"
+  # ── 私下聊聊：许子航 ──
+  - id: ask_c_first
+    card: ask_private
+    target: C
+    once: true
+    effects:
+      - inform: { fact: small_group, to: [present] }
+      - flag: offered_group
+    say:
+      - role: C
+        text: "找我？要是问房间的话——早排好了啊，在我们小群里。你要不要进来？我拉你。"
+  - id: ask_c_removed
+    card: ask_private
+    target: C
+    once: true
+    priority: 2
+    when: "knows.player.jiang_saw and rel.C.trust >= 1"
+    effects:
+      - inform: { fact: c_removed, to: [present] }
+      - flag: c_admitted
+    say:
+      - role: C
+        text: "……那次是我拉错人了，真的。我马上就把她移出来了，我以为她没看到。"
+  - id: ask_c_rumor
+    card: ask_private
+    target: C
+    once: true
+    priority: 1
+    when: "flag.offered_group"
+    effects:
+      - inform: { fact: rumor_snob, to: [present] }
+      - flag: heard_rumor
+    say:
+      - role: C
+        text: "江禾？她不是嫌我们幼稚嘛。人家不稀罕，你操什么心。"
+  - id: ask_c_default
+    card: ask_private
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "放心，到时候肯定好玩！"
+  # ── 私下聊聊：周晚 ──
+  - id: ask_d_first
+    card: ask_private
+    target: D
+    once: true
+    effects:
+      - flag: asked_d
+    say:
+      - role: D
+        text: "你想问江禾吧？……她最近不怎么说话。"
+  - id: ask_d_parents
+    card: ask_private
+    target: D
+    once: true
+    priority: 1
+    when: "flag.asked_d"
+    effects:
+      - inform: { fact: parents_ok, to: [present] }
+      - trust: { role: D, delta: 1 }
+    say:
+      - role: D
+        text: "她跟我说过，其实她家里同意了。……你别说是我说的。"
+  - id: ask_d_default
+    card: ask_private
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "我也不知道该怎么办。"
+  # ── 私下聊聊：苏晴 ──
+  - id: ask_a_first
+    card: ask_private
+    target: A
+    once: true
+    effects:
+      - flag: asked_a
+      - trust: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "你来得正好，房间我们先大概排了一版，回头发大群。江禾不去的话，正好二十九个人。"
+  - id: ask_a_doubt
+    card: ask_private
+    target: A
+    once: true
+    priority: 1
+    when: "knows.player.parents_ok or knows.player.sketch_sea or flag.b_hint"
+    effects:
+      - task: { id: place, delta: 1 }
+      - flag: a_doubts
+    say:
+      - role: A
+        text: "你是说……江禾其实想去？那我先不把她那一栏划掉。"
+  - id: ask_a_default
+    card: ask_private
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "有想法直接跟我说，我来改。"
+  # ── 当众挑明 ──
+  - id: call_c
+    card: call_out
+    target: C
+    once: true
+    when: "knows.player.small_group"
+    effects:
+      - flag: group_known
+      - flag: called_out
+      - trust: { role: C, delta: -2 }
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: C
+        text: "干嘛啊，不就是个小群吗，谁还没个小群？"
+      - role: A
+        text: "……房间是先排了一版，还没定。"
+  - id: call_a
+    card: call_out
+    target: A
+    once: true
+    when: "knows.player.small_group"
+    effects:
+      - flag: group_known
+      - flag: called_out
+      - trust: { role: A, delta: -1 }
+      - coop: { role: A, delta: -1 }
+    say:
+      - role: A
+        text: "我只是想先排个大概，省得到时候吵……"
+      - role: D
+        text: "原来早就排好了啊。"
+  - id: call_b
+    card: call_out
+    target: B
+    once: true
+    narrate: "全班都看向她。她把速写本合上了。"
+    effects:
+      - flag: cornered_b
+      - flag: called_out
+      - trust: { role: B, delta: -2 }
+    say:
+      - role: B
+        text: "……家里不让。"
+  - id: call_d
+    card: call_out
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "我……我不知道啊。别问我。"
+  - id: call_a_plain
+    card: call_out
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "有事下课说吧。"
+  - id: call_b_plain
+    card: call_out
+    target: B
+    priority: -1
+    say:
+      - role: B
+        text: "……我自己说的不去。"
+  - id: call_c_plain
+    card: call_out
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "看我干嘛？我又没说什么。"
+  # ── 公开说出 ──
+  - id: relay_group
+    card: relay_public
+    target: small_group
+    once: true
+    narrate: "教室里安静了几秒。"
+    effects:
+      - flag: group_known
+      - trust: { role: A, delta: -1 }
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: C
+        text: "就是个小群而已……"
+      - role: D
+        text: "原来早就排好了啊。"
+  - id: relay_rumor
+    card: relay_public
+    target: rumor_snob
+    once: true
+    narrate: "江禾什么也没说，只是把速写本往怀里收了收。"
+    effects:
+      - flag: rumor_spread
+      - trust: { role: B, delta: -2 }
+    say:
+      - role: C
+        text: "我就随口一说……"
+  - id: relay_saw
+    card: relay_public
+    target: jiang_saw
+    once: true
+    narrate: "江禾抬起头看了你一眼。那一眼，你记了很久。"
+    effects:
+      - flag: betrayed_b
+      - flag: group_known
+      - trust: { role: B, delta: -3 }
+      - coop: { role: B, delta: -2 }
+  - id: relay_parents
+    card: relay_public
+    target: parents_ok
+    once: true
+    effects:
+      - flag: parents_public
+      - task: { id: place, delta: 1 }
+      - trust: { role: B, delta: -1 }
+      - trust: { role: D, delta: -1 }
+    say:
+      - role: A
+        text: "家里同意？那她可以去啊！"
+      - role: B
+        text: "……谁说的？"
+  - id: relay_removed
+    card: relay_public
+    target: c_removed
+    once: true
+    effects:
+      - flag: group_known
+      - flag: c_exposed
+      - trust: { role: C, delta: -2 }
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: A
+        text: "所以江禾不去，是因为这个？"
+      - role: C
+        text: "我说了是拉错人了！"
+  - id: relay_sea
+    card: relay_public
+    target: sketch_sea
+    once: true
+    effects:
+      - trust: { role: B, delta: -1 }
+    say:
+      - role: B
+        text: "那是我自己的本子。"
+  - id: relay_default
+    card: relay_public
+    priority: -1
+    narrate: "大家听了，没说什么。"
+  # ── 私下告诉 ──
+  - id: tell_parents_a
+    card: tell_private
+    target: parents_ok
+    to: A
+    once: true
+    effects:
+      - task: { id: place, delta: 1 }
+      - flag: a_knows_parents
+    say:
+      - role: A
+        text: "她家里同意？……可她自己写的是不去。我先把她那一栏空着。"
+  - id: tell_sea_a
+    card: tell_private
+    target: sketch_sea
+    to: A
+    once: true
+    effects:
+      - task: { id: place, delta: 1 }
+      - coop: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "……她画了这么多海？"
+  - id: tell_saw_a
+    card: tell_private
+    target: jiang_saw
+    to: A
+    once: true
+    effects:
+      - task: { id: place, delta: 1 }
+      - flag: a_knows_saw
+    say:
+      - role: A
+        text: "她看到了？……是我没管好那个群。"
+  - id: tell_saw_c
+    card: tell_private
+    target: jiang_saw
+    to: C
+    once: true
+    effects:
+      - flag: c_guilty
+      - coop: { role: C, delta: 1 }
+    say:
+      - role: C
+        text: "她看到了？……我还以为我移得够快。"
+  - id: tell_group_b
+    card: tell_private
+    target: small_group
+    to: B
+    once: true
+    narrate: "她说得很平静，好像早就知道了。"
+    effects:
+      - trust: { role: B, delta: 1 }
+      - flag: b_hint
+    say:
+      - role: B
+        text: "我知道。"
+  - id: tell_rumor_b
+    card: tell_private
+    target: rumor_snob
+    to: B
+    once: true
+    effects:
+      - trust: { role: B, delta: 1 }
+      - flag: rumor_checked
+    say:
+      - role: B
+        text: "……我没这么说过。"
+  - id: tell_spread
+    card: tell_private
+    target: rumor_snob
+    once: true
+    narrate: "对方压低声音：“真的假的？”"
+    effects:
+      - flag: rumor_spread
+  - id: tell_default
+    card: tell_private
+    priority: -1
+    narrate: "对方点点头，记下了。"
+  # ── 邀请同住 ──
+  - id: invite_b_open
+    card: invite
+    target: B
+    once: true
+    priority: 1
+    when: "flag.b_open"
+    narrate: "她把速写本往你这边推了推。最后一页还空着。"
+    effects:
+      - flag: invited_b
+      - trust: { role: B, delta: 1 }
+      - task: { id: place, delta: 1 }
+    say:
+      - role: B
+        text: "跟你一间？……我再想想。"
+  - id: invite_b
+    card: invite
+    target: B
+    once: true
+    narrate: "不过，她没有拒绝得很干脆。"
+    effects:
+      - flag: invited_b
+      - trust: { role: B, delta: 1 }
+      - task: { id: place, delta: 1 }
+    say:
+      - role: B
+        text: "……我说了我不去的。"
+  - id: invite_b_again
+    card: invite
+    target: B
+    priority: -1
+    say:
+      - role: B
+        text: "我听到了。"
+  - id: invite_other
+    card: invite
+    priority: -2
+    say:
+      - role: A
+        when: "rel.A.trust >= 0"
+        text: "我们不是本来就一起吗？"
+  - id: invite_c
+    card: invite
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "行啊！我睡哪张床都行，别靠窗就行。"
+  - id: invite_d
+    card: invite
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "我……我都可以。你先问别人吧。"
+  - id: invite_a
+    card: invite
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "可以啊。不过名单还得等老师那边过一下。"
+  # ── 进那个小群 ──
+  - id: join
+    card: join_group
+    once: true
+    narrate: "你被拉进了“出发小分队”。置顶的是一张排好的房间表：二十九个名字，没有江禾。"
+    effects:
+      - flag: in_group
+      - trust: { role: C, delta: 1 }
+      - coop: { role: C, delta: 1 }
+  # ── 提议公开重排 ──
+  - id: open_after_known
+    card: propose_open
+    once: true
+    priority: 2
+    when: "flag.group_known"
+    effects:
+      - flag: open_plan
+      - task: { id: place, delta: 1 }
+      - coop: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "……好，房间在大群里重新排，谁跟谁住，自己报。"
+      - role: C
+        when: "rel.C.coop < 0"
+        text: "早排好的还要重来？"
+      - role: C
+        when: "rel.C.coop >= 0"
+        text: "行吧，公平点也好。"
+  - id: open_blind
+    card: propose_open
+    once: true
+    priority: 1
+    effects:
+      - flag: open_proposed
+    say:
+      - role: A
+        text: "现在不是挺好的吗？也没人有意见啊。"
+  - id: open_repeat
+    card: propose_open
+    priority: -1
+    say:
+      - role: A
+        text: "刚才不是说过了吗？"
+  # ── 澄清或道歉 ──
+  - id: apologize_b
+    card: apologize
+    target: B
+    once: true
+    when: "flag.rumor_spread or flag.cornered_b or flag.betrayed_b"
+    effects:
+      - trust: { role: B, delta: 1 }
+      - flag: apologized_b
+    say:
+      - role: B
+        when: "not flag.betrayed_b"
+        text: "……嗯。"
+  - id: apologize_c
+    card: apologize
+    target: C
+    once: true
+    when: "flag.called_out"
+    effects:
+      - trust: { role: C, delta: 1 }
+    say:
+      - role: C
+        text: "算了算了，我也有问题。"
+  - id: apologize_d
+    card: apologize
+    target: D
+    when: "knows.player.parents_ok"
+    say:
+      - role: D
+        text: "你不用跟我道歉。……你别跟她说是我讲的就行。"
+  - id: apologize_a_plain
+    card: apologize
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "道什么歉，没人怪你。"
+  - id: apologize_b_plain
+    card: apologize
+    target: B
+    priority: -1
+    say:
+      - role: B
+        text: "……不用。你也没做错什么。"
+      - role: B
+        text: "别站在这儿了，挡光。"
+  - id: apologize_c_plain
+    card: apologize
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "哎，别别别，说这个干什么。"
+      - role: C
+        text: "……行了行了，我知道了。"
+  - id: apologize_d_plain
+    card: apologize
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "道歉？我又没生你的气。"
+  # ── 先观察 ──
+  - id: observe_sketch
+    card: observe
+    once: true
+    narrate: "江禾坐在靠窗的位置，低头在速写本上画着什么。"
+  - id: observe_group
+    card: observe
+    once: true
+    when: "not knows.player.small_group"
+    narrate: "许子航和苏晴几个人一直在看手机，时不时笑一下，又抬头看看四周。"
+  - id: observe_d
+    card: observe
+    once: true
+    narrate: "周晚好几次看向江禾，又看看你，像是有话想说。"
+  - id: observe_default
+    card: observe
+    priority: -1
+    narrate: "大家各忙各的，暂时没有新的动静。"
+
+nodes:
+  - id: n1_forms
+    purpose: 报名表收齐，江禾的“不去”被正式摆上台面
+    window: [1, 1]
+    when: "ap <= 3"
+    effects:
+      - flag: forms_in
+    required:
+      - "flag.forms_in"
+    presentations:
+      - when: "knows.player.parents_ok"
+        by: D
+        scope: private
+        text: "周晚拉了拉你的袖子：江禾刚交了表，写的还是“不去”。"
+      - when: "flag.cornered_b"
+        by: A
+        scope: public
+        text: "苏晴：报名表收齐了。江禾……就按不去算吧。"
+      - by: A
+        scope: public
+        text: "苏晴：报名表收齐了。江禾不去，那就按二十九个人排。"
+    landings:
+      - { id: cornered, label: 江禾被当众问住了, recap: 报名表收齐的时候，全班都看向了江禾。她把速写本合上了。, when: "flag.cornered_b or flag.rumor_spread" }
+      - { id: noticed, label: 有人觉得不对劲, recap: 报名表收齐了。江禾写的是“不去”，可你觉得事情没那么简单。, when: "flag.asked_b or flag.asked_d" }
+      - { id: accepted, label: 大家很快接受了, recap: 报名表收齐了，大家很快就接受了江禾不去这件事。 }
+  - id: n2_screen
+    purpose: “出发小分队”的存在被全班知道了
+    window: [2, 2]
+    when: "flag.group_known or ap <= 2"
+    effects:
+      - inform: { fact: small_group, to: [all] }
+      - flag: group_known
+    required:
+      - "knows.player.small_group"
+    presentations:
+      - when: "flag.group_known"
+        by: A
+        scope: public
+        text: "苏晴在大群里发了一句：房间是之前小范围先排的，大家有意见可以提。"
+      - when: "flag.in_group"
+        by: C
+        scope: public
+        text: "许子航手一滑，把小群里的房间表转发到了大群。三秒后撤回了，可大家都看到了。"
+      - by: A
+        scope: public
+        text: "班会课上，苏晴的电脑连着投影，“出发小分队”的消息一条接一条弹了出来。最上面置顶的，是一张排好的房间表。"
+    landings:
+      - { id: reopened, label: 房间公开重排, recap: 小群的事传开以后，房间在大群里重新排了一遍。, when: "flag.open_plan" }
+      - { id: closed_ranks, label: 小群的人抱成了团, recap: 小群的事传开以后，许子航他们几个越来越少在大群里说话。, when: "rel.C.coop < 0" }
+      - { id: silence, label: 谁都没再提, recap: 小群的事传开了，可谁都没有再提起。 }
+  - id: n3_eve
+    purpose: 出发前一晚，最终名单要交给老师
+    window: [3, 3]
+    when: "ap <= 3"
+    effects:
+      - flag: eve
+    required:
+      - "flag.eve"
+    presentations:
+      - when: "flag.b_told and flag.invited_b"
+        by: B
+        scope: private
+        text: "江禾给你发来一张照片：速写本的最后一页，画了一半的大巴，最后一排靠窗的位置还空着。"
+      - when: "flag.c_guilty or flag.c_admitted"
+        by: C
+        scope: private
+        text: "许子航给你发消息：江禾那件事……要不我去跟她说一声？"
+      - when: "task.place >= 2"
+        by: A
+        scope: public
+        text: "苏晴：最终名单我今晚十点交。江禾那一栏，我先空着，等她自己说。"
+      - by: A
+        scope: public
+        text: "苏晴：最终名单我今晚十点交，就按现在这样了。"
+    landings:
+      - { id: name_in, label: 江禾的名字在名单上, recap: 出发前一晚，最终名单交上去了，上面有江禾的名字。, when: "task.place >= 2 and rel.B.trust >= 2 and flag.invited_b" }
+      - { id: left_blank, label: 那一栏空着, recap: 出发前一晚，最终名单交上去了，江禾那一栏空着。, when: "task.place >= 1" }
+      - { id: as_is, label: 按原来的交了, recap: 出发前一晚，名单按原来的样子交了上去。 }
+
+endings:
+  - id: back_row
+    label: 大巴最后一排
+    when: "landing.n3_eve.name_in"
+    summary: 出发那天早上六点半，江禾背着包出现在车站，手里拿着那本速写本。她坐在大巴最后一排靠窗的位置，一路画个不停。回来以后你才知道，其中有一页画的是你。
+  - id: kept_spot
+    label: 留着的位置
+    when: "landing.n3_eve.left_blank"
+    summary: 江禾最后还是没有来。在海边拍合影的时候，苏晴说了一句“江禾的位置留着”，大家往两边挪了挪，中间空出一个人的地方。
+  - id: have_fun
+    label: 玩得开心
+    summary: 车站的早上很冷，江禾没有来。周晚给你看她刚收到的消息，只有四个字：“玩得开心。”三天很快就过去了，后来谁也没再提起那份名单。
+
+props:
+  - id: form
+    name: 报名表
+    text: 三十个名字，二十九个勾。江禾那一格写着“不去”，字很小，像是写完又想擦掉。
+  - id: sketchbook
+    name: 速写本
+    when: "knows.player.sketch_sea"
+    text: 江禾的速写本。一页一页翻过去，全是海。最后一页还空着。
+  - id: room_list
+    name: 房间名单
+    when: "flag.group_known"
+    text: 四人一间，每一格都填满了。江禾的名字不在任何一格里。
+  - id: bus
+    name: 没画完的大巴
+    when: "flag.eve and flag.b_told and flag.invited_b and not landing.n3_eve.name_in"
+    text: 照片上是速写本的最后一页：画了一半的大巴，最后一排靠窗的位置还空着。
+  - id: bus_done
+    name: 画完的大巴
+    when: "landing.n3_eve.name_in"
+    text: 最后一页画完了。大巴最后一排靠窗的位置上，多了一个低头画画的人。
+
+# 必经体验：无论怎么玩都要经历到的事。只给作者和老师看，不进学生端。
+musts:
+  - id: not_what_it_seems
+    text: 发现江禾说的“不去”，未必是真的不想去
+    when: "knows.player.parents_ok or knows.player.sketch_sea or knows.player.jiang_saw"
+  - id: hold_secret
+    text: 手里有别人不想传开的事，得决定说不说
+    when: "knows.player.parents_ok or knows.player.jiang_saw or knows.player.c_removed"
+  - id: choice_lands
+    text: 看到自己的一个选择落在别人身上
+    when: "seen.call_b or seen.relay_rumor or seen.relay_saw or seen.relay_parents or seen.relay_sea or seen.relay_removed or seen.invite_b or seen.invite_b_open or seen.tell_parents_a or seen.tell_sea_a or seen.tell_saw_a or seen.tell_saw_c or seen.tell_rumor_b"
+
+open_items:
+  - when: "flag.invited_b and not flag.eve"
+    text: 江禾还没回答你的邀请
+  - when: "flag.rumor_spread and not flag.apologized_b"
+    text: 关于江禾的传言已经传开，还没有人澄清
+  - when: "flag.in_group and not flag.group_known"
+    text: 你在“出发小分队”里，大群里的人还不知道这个群
+
+names:
+  flag.a_knows_parents: 苏晴知道江禾家里同意
+  flag.a_knows_saw: 苏晴知道江禾看到过小群
+  flag.apologized_b: 你向江禾道过歉
+  flag.a_doubts: 苏晴开始觉得江禾其实想去
+  flag.asked_a: 你私下问过苏晴
+  flag.asked_b: 你私下问过江禾
+  flag.asked_d: 你私下问过周晚
+  flag.b_hint: 江禾说她早就知道小群
+  flag.b_open: 江禾给你看了速写本
+  flag.b_told: 江禾说出了那一分钟
+  flag.betrayed_b: 你当众说出了江禾的秘密
+  flag.c_admitted: 许子航承认拉错过人
+  flag.c_exposed: 许子航拉错人的事被说出去了
+  flag.c_guilty: 许子航知道江禾看到了
+  flag.called_out: 你当众挑明过
+  flag.cornered_b: 江禾被当众问住了
+  flag.eve: 到了出发前一晚
+  flag.forms_in: 报名表收齐了
+  flag.group_known: 全班知道了小群
+  flag.heard_rumor: 你听到了关于江禾的传言
+  flag.in_group: 你进了那个小群
+  flag.invited_b: 你邀请江禾同住
+  flag.offered_group: 许子航说要拉你进小群
+  flag.open_plan: 房间公开重排
+  flag.open_proposed: 提过公开重排
+  flag.parents_public: 江禾家里同意的事被公开了
+  flag.rumor_checked: 江禾知道了那个传言
+  flag.rumor_spread: 关于江禾的传言传开了
+  task.place: 江禾的位置
+
+survey:
+  - id: q_group
+    text: 你被拉进一个小群，发现大家在里面商量班级活动，有几个同学不在群里。你会：
+    options:
+      - { id: a, text: 在群里提一句“要不要把大家都拉进来” }
+      - { id: b, text: 不说什么，照常聊 }
+      - { id: c, text: 私下问问没在群里的同学怎么想 }
+      - { id: d, text: 退出这个群 }
+  - id: q_excuse
+    text: 一个同学说“家里不让去”，所以不参加集体活动，可你隐约觉得不是这个原因。你会：
+    options:
+      - { id: a, text: 私下问问她 }
+      - { id: b, text: 相信她说的，不多问 }
+      - { id: c, text: 先跟其他同学打听一下 }
+      - { id: d, text: 直接邀请她跟你一起 }
+  - id: q_secret
+    text: 有人私下告诉你一件让她难过的事，还说“没关系”。后来你觉得，告诉老师或班长也许能帮到她。你会：
+    options:
+      - { id: a, text: 先问她愿不愿意让别人知道 }
+      - { id: b, text: 直接告诉能帮忙的人 }
+      - { id: c, text: 保守秘密，什么都不说 }
+      - { id: d, text: 只说个大概，不说细节 }
+
+# Pro：人物自己会做的事（不需要玩家推动）
+acts:
+  - id: c_joke
+    by: C
+    label: 许子航在大群里开玩笑说江禾嫌大家幼稚
+    when: not flag.rumor_spread and bond.B.C < 0 and unit <= 2
+    effects:
+      - flag: rumor_spread
+    trace: 大群里，许子航发了一句：“有人嫌我们幼稚呗。”后面跟了三个笑脸。
+    thought: 就是开个玩笑。谁让她谁都不理。
+    weight: 0.7
+  - id: d_keep
+    by: D
+    label: 周晚悄悄在名单上给江禾留了一个空位
+    when: knows.D.parents_ok and bond.B.D >= 2 and unit >= 2 and task.place < 1
+    effects:
+      - task: { id: place, delta: 1 }
+    thought: 名字先空着。万一她改主意呢——反正我不说是谁留的。
+    weight: 0.6
+  - id: a_reopen
+    by: A
+    label: 苏晴把房间分配拿到大群里重新讨论
+    when: not flag.open_plan and (knows.A.parents_ok or knows.A.jiang_saw or knows.A.rumor_snob)
+    effects:
+      - flag: open_plan
+    trace: 苏晴在大群里发：“房间还没定死，大家有想法可以说。”
+    thought: 要是让人知道小群的事，我就说不清了。不如先摊开。
+    weight: 0.8

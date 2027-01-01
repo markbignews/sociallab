@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>YUYU SocialLab</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  body { display:grid; grid-template-rows:52px 1fr; height:100vh; overflow:hidden; }
+  .screen { display:none; min-height:0; }
+  .screen.on { display:flex; }
+  .center { align-items:center; justify-content:center; overflow:auto; padding:30px; }
+  .ap i { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); margin-right:3px; vertical-align:middle; }
+  .ap i.off { background:#e2d6c4; }
+
+  /* 开场 / 卡片 */
+  .big { width:min(680px, 92vw); line-height:1.75; }
+  .big h2 { margin:0 0 6px; font-size:24px; }
+  .big h3 { margin:20px 0 6px; font-size:14px; color:var(--muted); font-weight:500; }
+  .big p { margin:6px 0; }
+  .big .actions { margin-top:24px; display:flex; gap:10px; justify-content:flex-end; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--soft); border-radius:10px; padding:6px 12px; font-size:14px; }
+  .chip small { color:var(--muted); margin-left:6px; }
+  .kicker { color:var(--accent); font-size:13px; letter-spacing:2px; }
+
+  /* 推演桌面 */
+  #scr-play { display:none; }
+  #scr-play.on { display:grid; grid-template-columns:1fr 400px; }
+  #scr-play main { overflow:auto; padding:14px 28px 30px; }
+  #scr-play aside { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .conflict { color:var(--muted); font-size:14px; margin-bottom:4px; }
+  #table { position:relative; width:600px; height:460px; margin:4px auto 6px; }
+  #felt { position:absolute; inset:40px 70px; border-radius:50%; background:#eadfce; box-shadow:inset 0 0 0 12px #ddd0bb; }
+  #center { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); width:170px; height:104px; border-radius:50%;
+            border:2px dashed #c4b398; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; }
+  .token { position:absolute; width:130px; margin-left:-65px; margin-top:-48px; text-align:center; transition:left .6s, top .6s; }
+  .disc { width:66px; height:66px; border-radius:50%; margin:0 auto 4px; background:#fff; display:flex; align-items:center; justify-content:center;
+          font-weight:600; box-shadow:0 2px 8px #0002; transition:transform .6s, opacity .6s; border:3px solid #fff; }
+  .token.facing-正对你 .disc { border-color:#e9b98f; box-shadow:0 0 0 5px #f6e2cf, 0 2px 10px #0002; }
+  .token.facing-背对你 .disc { opacity:.5; filter:grayscale(1); transform:scale(.9); }
+  .token.moved .disc { animation:moved 1.4s ease-out; }
+  @keyframes moved { 0% { box-shadow:0 0 0 0 #c8703f88; } 60% { box-shadow:0 0 0 14px #c8703f00; } }
+  .prop { position:absolute; transform:translate(-50%,-50%) rotate(var(--r)); background:#fffdf7; border:1px solid #d9c9ad;
+          border-radius:4px; padding:6px 10px; font-size:12px; color:#5b4a36; box-shadow:0 2px 5px #0002; cursor:pointer; white-space:nowrap; }
+  .prop:hover { box-shadow:0 3px 10px #0003; background:#fff; }
+  .prop.new { animation:propin .8s ease-out; }
+  @keyframes propin { 0% { opacity:0; transform:translate(-50%,-80%) rotate(var(--r)) scale(.8); } 100% { opacity:1; } }
+  .token small { display:block; color:var(--muted); font-size:12px; }
+  /* Pro：人物之间的动静 */
+  #marks { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+  #marks line { stroke-linecap:round; animation:markIn 1.2s ease-out both; }
+  #marks .whisper { stroke:#c98a5b; stroke-width:2.5; stroke-dasharray:3 7; }
+  #marks .close { stroke:#d9a77c; stroke-width:5; opacity:.55; }
+  #marks .apart { stroke:#a9a29a; stroke-width:2; stroke-dasharray:10 9; }
+  #marks text { font-size:12px; fill:#8a6a50; paint-order:stroke; stroke:#f6f1e9; stroke-width:4px; animation:markIn 1.2s ease-out both; }
+  @keyframes markIn { from { opacity:0; } }
+  .token .badge { display:inline-block; margin-top:3px; background:var(--accent); color:#fff; font-size:11px; border-radius:9px; padding:1px 8px; }
+  .token.visit .disc { box-shadow:0 0 0 5px #f6e2cf, 0 0 18px #e9b98f; }
+  #thinking { color:var(--muted); font-size:13px; font-style:italic; min-height:0; }
+  /* 复盘：心里话 */
+  .thoughts .u { color:var(--muted); font-size:12px; margin:20px 0 8px; letter-spacing:1px; }
+  .thought { display:flex; gap:12px; margin-bottom:10px; }
+  .thought .who { flex:none; width:58px; font-weight:600; padding-top:2px; }
+  .thought .doing { color:var(--muted); font-size:12px; }
+  .thought q { display:block; font-size:16px; line-height:1.7; quotes:"“" "”"; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 6px; }
+  .chips button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .me { position:absolute; left:50%; bottom:0; transform:translateX(-50%); text-align:center; font-size:13px; color:var(--muted); width:340px; }
+  .me .disc { background:var(--accent); color:#fff; }
+  #center.target, .token.target .disc { outline:3px dashed var(--accent); outline-offset:3px; }
+  #center.target { color:var(--accent); }
+  .token.hover .disc, #center.hover { background:var(--accent-soft); }
+  section h4 { font-size:13px; margin:14px 0 7px; color:var(--muted); font-weight:500; }
+  .facts, .cards { display:flex; flex-wrap:wrap; gap:8px; }
+  .fact { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:7px 11px; font-size:14px; }
+  .fact[data-id] { cursor:grab; }
+  .fact.rumor { border-style:dashed; color:#6f6457; }
+  .fact.fog { background:repeating-linear-gradient(45deg,#eee6da,#eee6da 6px,#f6f0e7 6px,#f6f0e7 12px); color:var(--muted); }
+  .cardx { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:9px 14px; cursor:grab; font-size:15px; user-select:none; }
+  .cardx small { color:var(--muted); margin-left:6px; letter-spacing:1px; }
+  .cardx.tired { opacity:.45; cursor:not-allowed; }
+  .sel { outline:2px solid var(--accent); background:var(--accent-soft) !important; }
+  .drag { touch-action:none; user-select:none; }
+  .ghost-drag { position:fixed; pointer-events:none; z-index:9; opacity:.92; transform:translate(-50%,-50%) rotate(-3deg); box-shadow:0 8px 18px #0003; }
+  #hint { color:var(--accent); font-size:13px; min-height:20px; margin-top:8px; }
+  .link { background:none; border:0; color:var(--muted); font-size:13px; padding:2px 0; text-decoration:underline; }
+  #freeRow { display:none; gap:8px; margin-top:6px; } #freeRow.open { display:flex; }
+  #freeRow input { flex:1; }
+  #confirm { display:none; margin-top:8px; background:var(--accent-soft); border-radius:10px; padding:9px 12px; font-size:14px; align-items:center; gap:8px; }
+  #confirm.on { display:flex; } #confirm span { flex:1; }
+  .veil { position:fixed; inset:0; background:#f6f1e9d9; display:none; align-items:center; justify-content:center; z-index:30; }
+  .veil.on { display:flex; }
+  .veil .card { width:min(520px,90vw); line-height:1.8; }
+  .spinner { width:28px; height:28px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin 1s linear infinite; margin:0 auto 14px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .aside-head { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); }
+  .aside-head .grow { flex:1; }
+  #log { flex:1; overflow:auto; padding:14px 18px; font-size:14px; line-height:1.65; }
+  .ev { margin-bottom:8px; }
+  .ev.action { color:var(--accent); }
+  .ev.narration { color:var(--muted); font-style:italic; }
+  .ev.node, .ev.scene { background:#f3e8d8; border-radius:9px; padding:7px 11px; }
+  .ev.system { text-align:center; color:var(--muted); font-size:12px; margin:16px 0; }
+  .ev b { margin-right:4px; }
+  .tools { border-top:1px solid var(--line); padding:12px 16px; display:flex; justify-content:flex-end; }
+
+  /* 复盘课 */
+  #scr-review { display:none; }
+  #scr-review.on { display:grid; grid-template-columns:260px 1fr; }
+  #layers { background:var(--panel); border-right:1px solid var(--line); padding:22px 14px; }
+  #layers h3 { margin:0 0 14px 8px; font-size:16px; }
+  .layer { display:flex; gap:10px; align-items:center; padding:10px; border-radius:10px; margin-bottom:4px; color:var(--muted); }
+  .layer .n { width:24px; height:24px; border-radius:50%; background:var(--soft); display:flex; align-items:center; justify-content:center; font-size:12px; flex:none; }
+  .layer.open { color:var(--ink); cursor:pointer; }
+  .layer.open .n { background:var(--accent); color:#fff; }
+  .layer.cur { background:var(--soft); font-weight:600; }
+  #layerBody { overflow:auto; padding:30px 44px; }
+  #layerBody h2 { margin:0 0 16px; }
+  .wait { color:var(--muted); line-height:1.8; }
+  .tl { border-left:2px solid var(--line); padding-left:16px; }
+  .tl div { margin:0 0 8px; line-height:1.6; }
+  .tl .sys { color:var(--muted); font-size:12px; margin-top:16px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:12px; line-height:1.65; }
+  .box .steps { color:var(--muted); font-size:14px; margin-top:4px; }
+  .alt { display:inline-block; padding:3px 10px; border-radius:8px; background:var(--soft); color:var(--muted); margin:3px 4px 3px 0; font-size:14px; }
+  .alt.on { background:var(--accent); color:#fff; }
+  .q { margin:18px 0; } .q p { margin:0 0 8px; line-height:1.7; }
+  .opts { display:flex; flex-direction:column; gap:6px; }
+  .opt { text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 14px; font-size:14px; cursor:pointer; }
+  .opt:hover { border-color:var(--accent); }
+  .opt.on { background:var(--accent-soft); border-color:var(--accent); }
+  .moments { display:flex; flex-direction:column; gap:6px; margin:12px 0 18px; }
+  .mo { text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 14px; font-size:14px; cursor:pointer; }
+  .mo small { color:var(--muted); margin-right:10px; }
+  .mo.on { border-color:var(--accent); background:var(--accent-soft); }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+  .pick button { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:6px 12px; font-size:14px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .lbl { color:var(--muted); font-size:13px; margin-top:8px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .two .box b { display:block; margin-bottom:6px; }
+  .two .box.if { border-color:var(--accent); }
+  .say { margin:4px 0; } .say i { color:var(--muted); }
+  details.all { margin-top:22px; } details.all summary { cursor:pointer; color:var(--muted); margin-bottom:10px; }
+  dialog { border:0; border-radius:16px; width:min(620px,90vw); padding:24px 28px; box-shadow:0 12px 40px #0003; }
+  dialog h3 { margin:0 0 10px; } dialog h4 { margin:14px 0 4px; font-size:14px; color:var(--muted); font-weight:500; }
+  dialog ul { margin:0; padding-left:18px; line-height:1.7; }
+  #toast { position:fixed; left:50%; top:64px; transform:translateX(-50%); background:#3d3328; color:#fff; padding:9px 18px; border-radius:20px;
+           font-size:14px; opacity:0; transition:opacity .4s; pointer-events:none; z-index:50; }
+  #toast.on { opacity:.92; }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">YUYU SocialLab</span><span id="scTitle" class="muted"></span>
+  <span class="grow"></span>
+  <span id="unitPill" class="pill" hidden></span><span id="ap" class="ap"></span>
+  <span class="who" id="who"></span><button class="ghost sm" id="outBtn" onclick="logout()">退出</button>
+</header>
+
+<div id="scr-intro" class="screen center"><div class="card big" id="introBody"></div></div>
+<div id="scr-card" class="screen center"><div class="card big" id="cardBody"></div></div>
+
+<div id="scr-play" class="screen">
+  <main>
+    <div class="conflict" id="conflict"></div>
+    <div id="table"><div id="felt"></div><div id="center" data-drop="center">桌子中间</div>
+      <div class="me"><div class="disc">你</div><span id="medesc"></span></div></div>
+    <section><h4>你知道的</h4><div class="facts" id="facts"></div></section>
+    <section><h4>你可以</h4><div class="cards" id="cards"></div>
+      <div id="hint"></div>
+      <button class="link" id="freeToggle">自己写想做的事</button>
+      <div id="freeRow"><input id="free" maxlength="200" placeholder="比如：去问问周屿最近怎么了"><button class="go" id="send">做</button></div>
+      <div id="confirm"><span id="cq"></span><button class="go sm" id="cyes">是</button><button class="ghost sm" id="cno">不是</button></div>
+    </section>
+  </main>
+  <aside>
+    <div class="aside-head"><span class="grow">发生的事</span><select id="replayRole"></select><button class="ghost sm" id="replay">换位看看</button></div>
+    <div id="log"></div>
+    <div class="tools"><button class="ghost" id="finish">今天就到这</button></div>
+  </aside>
+</div>
+
+<div id="scr-review" class="screen">
+  <nav id="layers"></nav>
+  <section id="layerBody"></section>
+</div>
+
+<div class="veil" id="busy"><div class="card" style="text-align:center"><div class="spinner"></div><div id="busyText">正在整理这节课…</div></div></div>
+<div class="veil" id="safety"><div class="card"><h3 style="margin-top:0">先停一下</h3><p id="safetyText"></p><div style="text-align:right"><button class="go" id="safetyOk">好</button></div></div></div>
+<dialog id="dlg"><div id="dlgBody"></div><div style="text-align:right;margin-top:16px"><button class="go" onclick="dlg.close()">好</button></div></dialog>
+
+<script src="common.js"></script>
+<script src="flow.js"></script>
+<div id="toast"></div>
+<script>
+// 收集页面报错，供自动测试读取
+window.__errs = [];
+addEventListener('error', e => __errs.push(String(e.message)));
+addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));
+</script>
+<script>
+let me = null, view = null, intro = null, sel = null, rv = null, curLayer = 0, poll = null, scenarioId = '';
+const svKey = phase => `yuyu_${phase}_${me.account}_${scenarioId}`;
+// 一组情景题。答完存一份在这台电脑上，只给学生自己做前后对照；服务器上的答案对不上人。
+function surveyForm(el, qs, phase, onDone) {
+  const ans = {};
+  el.innerHTML = qs.map((q, i) => `<div class="q"><p>${i + 1}. ${esc(q.text)}</p><div class="opts">${q.options.map(o => `<button class="opt" data-q="${esc(q.id)}" data-o="${esc(o.id)}">${esc(o.text)}</button>`).join('')}</div></div>`).join('') +
+    `<div class="actions">${phase === 'pre' ? '<button class="ghost" id="svSkip">跳过</button>' : ''}<button class="go" id="svGo" disabled>交</button></div>`;
+  el.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    ans[b.dataset.q] = b.dataset.o;
+    el.querySelectorAll(`.opt[data-q="${b.dataset.q}"]`).forEach(x => x.classList.toggle('on', x === b));
+    $('#svGo').disabled = Object.keys(ans).length < qs.length;
+  });
+  if ($('#svSkip')) $('#svSkip').onclick = onDone;
+  $('#svGo').onclick = async () => {
+    const r = await api('/api/play/survey', { phase, answers: ans });
+    if (r.status !== 'ok' && r.message !== '已经答过了') { toast(r.message); return; }
+    localStorage.setItem(svKey(phase), JSON.stringify(ans));
+    onDone();
+  };
+}
+const seats = [[0.17, 0.30], [0.39, 0.08], [0.61, 0.08], [0.83, 0.30], [0.12, 0.62], [0.88, 0.62]];
+const meSeat = [0.5, 0.92];
+const propSlots = [[175, 268, -4], [425, 268, 3], [238, 334, 2], [362, 334, -3], [300, 300, 1]];
+let prevRel = {}, shownProps = new Set();
+const nameOf = id => id === 'player' ? '你' : (view.roles.find(r => r.id === id) || {}).name || id;
+
+let toastTimer;
+function toast(t) {
+  const el = $('#toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3200);
+}
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  const playing = id === 'scr-play';
+  $('#unitPill').hidden = !view || view.chapter_done;
+  $('#ap').style.display = playing ? '' : 'none';
+  clearInterval(poll); poll = null;
+  if (id === 'scr-review' && !solo) poll = setInterval(loadReview, 4000);
+}
+
+// ───────── 进入 ─────────
+let solo = false;
+async function boot() {
+  me = await api('/api/me');
+  if (me.role === 'teacher') { location.href = '/teacher.html'; return; }
+  solo = (await fetch('/api/solo')).ok;
+  if (solo) {
+    $('#who').textContent = (me.class ? me.class.name : '') + ' · ' + ({ standard: 'Standard', pro: 'Pro' }[me.class?.tier] || 'Lite');
+    $('#outBtn').textContent = '换个故事'; $('#outBtn').onclick = () => location.href = '/';
+  } else $('#who').textContent = me.name + (me.class ? ' · ' + me.class.name : '');
+  const r = await api('/api/play', {});
+  if (r.status === 'error') { $('#cardBody').innerHTML = `<h2>进不去</h2><p>${esc(r.message)}</p>`; show('scr-card'); return; }
+  view = r.view; intro = r.intro; scenarioId = r.scenario_id;
+  $('#scTitle').textContent = intro.title;
+  renderPlay();
+  if (view.chapter_done) return enterReview();
+  if (r.recap) return showCard('recap', r.recap);
+  const started = view.log.some(e => e.kind === 'action');
+  if (view.unit === 1 && !started) {
+    if (r.survey) return showPre(r.survey.questions);
+    return showIntro();
+  }
+  show('scr-play');
+}
+
+function showPre(qs) {
+  $('#introBody').innerHTML = `<div class="kicker">开始之前</div><h2>先想一想</h2><p class="muted">匿名，没有标准答案。老师只看得到全班的汇总。</p><div id="sv"></div>`;
+  surveyForm($('#sv'), qs, 'pre', showIntro);
+  show('scr-intro');
+}
+
+function showIntro() {
+  $('#introBody').innerHTML = `<div class="kicker">第一章</div><h2>${esc(intro.title)}</h2><p>${esc(intro.conflict)}</p>
+    <h3>你</h3><p>${esc(intro.me)}</p>
+    <h3>这些人</h3><div class="chips">${intro.roles.map(r => `<span class="chip">${esc(r.name)}<small>${esc(r.title)}</small></span>`).join('')}</div>
+    <h3>怎么做</h3><p>把卡片拖到某个人身上，或拖到桌子中间。你知道的信息也可以拖。一共 ${intro.units} 节课，最后还有一节复盘课。</p>
+    <div class="actions"><button class="go" id="introGo">开始</button></div>`;
+  $('#introGo').onclick = () => show('scr-play');
+  show('scr-intro');
+}
+
+// 单元结束 / 课间回顾 / 结局，都用一张卡
+function showCard(kind, data) {
+  const p = a => a.map(x => `<p>${esc(x)}</p>`).join('');
+  let h = '';
+  if (kind === 'unit') {
+    h = `<div class="kicker">第 ${data.unit} 节课结束</div><h2>这节课</h2>${data.narration ? p([data.narration]) : p(data.story.length ? data.story : ['这节课平平静静地过去了。'])}` +
+        (data.open.length ? `<h3>还悬着的</h3>${p(data.open)}` : '') +
+        `<div class="actions"><button class="go" id="cardGo">开始第 ${view.unit} 节</button></div>`;
+  } else if (kind === 'recap') {
+    h = `<div class="kicker">第 ${view.unit} 节课</div><h2>上节课说到</h2>${data.narration ? p([data.narration]) : p(data.story.length ? data.story : ['上节课平平静静地过去了。'])}` +
+        (data.open.length ? `<h3>还悬着的</h3>${p(data.open)}` : '') + `<div class="actions"><button class="go" id="cardGo">继续</button></div>`;
+  } else {
+    h = `<div class="kicker">这一章结束了</div><h2>${esc(data.label)}</h2><p>${esc(data.summary)}</p>
+        <p class="muted">${solo ? '接下来回看这一章：自己经历了什么、别人那边是什么样、事情为什么会这样，还有哪些可能。' : '接下来是复盘课，由老师带着大家一起回看。'}</p><div class="actions"><button class="go" id="cardGo">去复盘课</button></div>`;
+  }
+  $('#cardBody').innerHTML = h;
+  $('#cardGo').onclick = () => kind === 'end' ? enterReview() : show('scr-play');
+  show('scr-card');
+}
+
+// ───────── 推演桌面 ─────────
+function renderPlay() {
+  const v = view;
+  $('#conflict').textContent = v.conflict;
+  $('#medesc').textContent = v.me.desc;
+  $('#unitPill').textContent = `第 ${v.unit} / ${v.units} 节`;
+  $('#ap').innerHTML = '精力 ' + Array.from({ length: Math.max(v.ap_per_unit, v.ap) }, (_, i) => `<i class="${i < v.ap ? '' : 'off'}"></i>`).join('');
+  const table = $('#table');
+  table.querySelectorAll('.token').forEach(t => t.remove());
+  const marks = v.marks || [], visitor = (marks.find(m => m.kind === 'visit') || {}).a, pos = {};
+  v.roles.forEach((r, i) => {
+    const rel = r.distance + r.facing, moved = prevRel[r.id] && prevRel[r.id] !== rel; prevRel[r.id] = rel;
+    let [x, y] = seats[i % seats.length];
+    // 靠近：沿着桌边往你这一侧挪，不穿过桌子中间；疏远：往外退一点。
+    if (r.distance === '疏远') { x += (x - 0.5) * 0.12; y -= 0.04; }
+    const pull = r.id === visitor ? 0.6 : r.distance === '靠近' ? 0.4 : 0;
+    if (pull) {
+      const rx = 0.38, ry = 0.42, nx = (x - 0.5) / rx, ny = (y - 0.5) / ry, rad = Math.hypot(nx, ny);
+      let th = Math.atan2(ny, nx), goal = Math.PI / 2;
+      if (x < 0.5 && th < 0) th += 2 * Math.PI;          // 左半边经过左侧绕下来
+      th += (goal - th) * pull;
+      x = 0.5 + rx * rad * Math.cos(th); y = 0.5 + ry * rad * Math.sin(th);
+    }
+    const el = document.createElement('div');
+    el.className = `token facing-${r.facing}${moved ? ' moved' : ''}${r.id === visitor ? ' visit' : ''}`; el.dataset.drop = 'role:' + r.id;
+    el.style.left = (x * 600) + 'px'; el.style.top = (y * 460 + 48) + 'px';
+    pos[r.id] = [x * 600, y * 460 + 48 - 18];
+    el.innerHTML = `<div class="disc">${esc(r.name)}</div><small>${esc(r.title)}</small>${r.id === visitor ? '<span class="badge">来找你</span>' : ''}`;
+    table.appendChild(el);
+  });
+  drawMarks(table, marks, pos);
+  table.querySelectorAll('.prop').forEach(t => t.remove());
+  (v.props || []).forEach((pr, i) => {
+    const [x, y, r] = propSlots[i % propSlots.length];
+    const el = document.createElement('div');
+    el.className = 'prop' + (shownProps.has(pr.id) ? '' : ' new'); shownProps.add(pr.id);
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.setProperty('--r', r + 'deg');
+    el.textContent = pr.name;
+    el.onclick = () => { $('#dlgBody').innerHTML = `<h3>${esc(pr.name)}</h3><p>${esc(pr.text)}</p>`; $('#dlg').showModal(); };
+    table.appendChild(el);
+  });
+  const factOk = !v.chapter_done && v.cards.some(c => c.target === 'fact' && c.cost <= v.ap);
+  $('#facts').innerHTML = v.facts.map(f => `<div class="fact ${f.kind}${factOk ? ' drag' : ''}" ${factOk ? `data-id="${f.id}"` : ''}>${f.kind === 'rumor' ? '传闻：' : ''}${esc(f.text)}</div>`).join('') +
+    v.fog.map(t => `<div class="fact fog">${esc(t)}</div>`).join('');
+  document.querySelectorAll('.fact[data-id]').forEach(el => grab(el, { kind: 'fact', id: el.dataset.id }));
+  $('#cards').innerHTML = v.cards.filter(c => c.target !== 'fact').map(c =>
+    `<div class="cardx drag${c.cost > v.ap ? ' tired' : ''}" data-id="${c.id}">${esc(c.name)}<small>${'●'.repeat(c.cost)}</small></div>`).join('');
+  document.querySelectorAll('.cardx').forEach(el => { const c = cardOf(el.dataset.id); if (c.cost <= v.ap) grab(el, { kind: 'card', id: c.id }); });
+  $('#log').innerHTML = v.log.map(e => e.kind === 'say' ? `<div class="ev say"><b>${esc(nameOf(e.actor))}</b>${esc(e.text)}</div>` : `<div class="ev ${e.kind}">${esc(e.text)}</div>`).join('');
+  $('#log').scrollTop = 1e9;
+  $('#replayRole').innerHTML = v.roles.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  mark();
+}
+const cardOf = id => view.cards.find(c => c.id === id);
+const factCard = where => view.cards.find(c => c.target === 'fact' && (where === 'center' ? !c.to_role : c.to_role));
+function actionFor(item, drop) {
+  if (!item || !drop) return null;
+  const [where, role] = drop.split(':');
+  if (item.kind === 'card') {
+    const c = cardOf(item.id);
+    if (c.target === 'role' && where === 'role') return { card: c.id, target: role };
+    if (c.target === 'none' && where === 'center') return { card: c.id };
+    return null;
+  }
+  const c = factCard(where);
+  if (!c || c.cost > view.ap) return null;
+  return where === 'role' ? { card: c.id, target: item.id, to: role } : { card: c.id, target: item.id };
+}
+const drops = () => [...document.querySelectorAll('[data-drop]')];
+function mark(over) {
+  drops().forEach(d => { d.classList.toggle('target', !!actionFor(sel, d.dataset.drop)); d.classList.toggle('hover', d === over); });
+  document.querySelectorAll('.cardx, .fact').forEach(el => el.classList.toggle('sel', !!sel && el.dataset.id === sel.id));
+  $('#hint').textContent = !sel ? '' : sel.kind === 'fact' ? '放到桌子中间是说给大家听，放到某个人身上是私下告诉他' : drops().some(d => actionFor(sel, d.dataset.drop)?.target) ? '放到一个人身上' : '放到桌子中间';
+}
+const dropAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-drop]');
+function grab(el, item) {
+  el.onpointerdown = e => {
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY; let ghost = null;
+    const move = m => {
+      if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+      if (!ghost) { sel = item; ghost = el.cloneNode(true); ghost.classList.add('ghost-drag'); document.body.appendChild(ghost); }
+      ghost.style.left = m.clientX + 'px'; ghost.style.top = m.clientY + 'px';
+      const d = dropAt(m.clientX, m.clientY); mark(d && actionFor(sel, d.dataset.drop) ? d : null);
+    };
+    const up = u => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+      if (!ghost) { sel = sel && sel.id === item.id ? null : item; mark(); return; }
+      ghost.remove();
+      const d = dropAt(u.clientX, u.clientY), a = d && actionFor(sel, d.dataset.drop);
+      sel = null; mark();
+      if (a) act(a);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  };
+}
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-drop]');
+  if (d && sel) { const a = actionFor(sel, d.dataset.drop); if (a) { sel = null; mark(); act(a); } return; }
+  if (sel && !e.target.closest('.cardx, .fact')) { sel = null; mark(); }
+});
+const MARK_WORD = { whisper: '说了悄悄话', close: '走近了', apart: '疏远了' };
+function drawMarks(table, marks, pos) {
+  table.querySelector('#marks')?.remove();
+  const lines = marks.filter(m => m.b && pos[m.a] && pos[m.b]);
+  if (!lines.length) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'marks';
+  // 两个人之间的线，两端各留出头像的位置；同一对人只画一条
+  const seen = new Set();
+  svg.innerHTML = lines.filter(m => { const k = [m.a, m.b].sort().join('|') + m.kind; if (seen.has(k)) return false; seen.add(k); return true; }).map((m, i) => {
+    const [x1, y1] = pos[m.a], [x2, y2] = pos[m.b], d = Math.hypot(x2 - x1, y2 - y1) || 1, k = 40 / d;
+    const ax = x1 + (x2 - x1) * k, ay = y1 + (y2 - y1) * k, bx = x2 - (x2 - x1) * k, by = y2 - (y2 - y1) * k;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + (i % 2 ? 14 : -8);
+    return `<line class="${m.kind}" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" style="animation-delay:${i * .25}s"/><text x="${mx}" y="${my}" text-anchor="middle" style="animation-delay:${i * .25}s">${MARK_WORD[m.kind]}</text>`;
+  }).join('');
+  table.insertBefore(svg, table.querySelector('.me'));
+}
+async function act(a) {
+  if (view.pro) $('#hint').textContent = '……';
+  const r = await api('/api/play/actions', { request_id: crypto.randomUUID(), ...a });
+  if (r.status !== 'ok') { $('#hint').textContent = r.message; return; }
+  $('#hint').textContent = '';
+  afterAct(r);
+}
+function afterAct(r) {
+  view = r.view; renderPlay();
+  if (!view.chapter_done && !view.cards.some(c => c.cost <= view.ap)) { $('#hint').textContent = '今天的精力用完了。'; setTimeout(finish, 1400); }
+}
+let proposal = null, proposalText = '';
+async function sendFree() {
+  const text = $('#free').value.trim(); if (!text) return;
+  $('#send').disabled = true; $('#hint').textContent = '正在理解…'; $('#confirm').classList.remove('on');
+  let r;
+  try { r = await api('/api/play/actions', { text }); } finally { $('#send').disabled = false; }
+  $('#hint').textContent = '';
+  if (r.status === 'ok') { $('#free').value = ''; afterAct(r); return; }   // Standard：把握大时直接执行
+  if (r.status === 'confirm') { proposal = r.proposal; proposalText = text; $('#cq').textContent = r.question; $('#confirm').classList.add('on'); }
+  else if (r.status === 'safety') { $('#free').value = ''; $('#safetyText').textContent = r.message; $('#safety').classList.add('on'); }
+  else $('#hint').textContent = r.message;
+}
+$('#cyes').onclick = async () => {
+  const p = proposal; proposal = null; $('#confirm').classList.remove('on'); $('#free').value = '';
+  const a = { card: p.card, said: proposalText }; if (p.target) a.target = p.target; if (p.to) a.to = p.to;
+  await act(a);
+};
+$('#cno').onclick = () => { proposal = null; $('#confirm').classList.remove('on'); $('#hint').textContent = '可以换个说法，或者直接用卡片。'; $('#free').focus(); };
+$('#safetyOk').onclick = () => $('#safety').classList.remove('on');
+async function finish() {
+  if ($('#busy').classList.contains('on')) return;
+  $('#busyText').textContent = !view.pro ? '正在整理这节课…' : view.unit >= view.units ? '这一章快结束了……' : '下课了。大家各自去做自己的事……';
+  $('#busy').classList.add('on');
+  let r;
+  try { r = await api('/api/play/finish', {}); } finally { $('#busy').classList.remove('on'); }
+  if (r.status !== 'ok') { $('#hint').textContent = r.message; return; }
+  $('#hint').textContent = ''; view = r.view; renderPlay();
+  if (r.report.ending) showCard('end', r.report.ending); else showCard('unit', r.report);
+}
+$('#finish').onclick = finish;
+$('#send').onclick = sendFree;
+$('#free').onkeydown = e => { if (e.key === 'Enter') sendFree(); };
+$('#freeToggle').onclick = () => { $('#freeRow').classList.toggle('open'); $('#free').focus(); };
+$('#replay').onclick = async () => {
+  const r = await api(`/api/play/replay?role=${$('#replayRole').value}`);
+  $('#dlgBody').innerHTML = `<h3>${esc(r.name)} 那边</h3><p class="muted" style="font-size:13px">只包含你也知道的部分。</p>` +
+    `<h4>${esc(r.name)} 知道的</h4><ul>${(r.facts.length ? r.facts.map(f => esc(f.text)) : ['—']).map(x => `<li>${x}</li>`).join('')}</ul>` +
+    `<h4>${esc(r.name)} 经历的</h4><ul>${r.events.map(e => `<li>${e.kind === 'say' ? `<b>${esc(nameOf(e.actor))}</b>：` : ''}${esc(e.text)}</li>`).join('')}</ul>`;
+  $('#dlg').showModal();
+};
+
+// ───────── 复盘课 ─────────
+async function enterReview() { show('scr-review'); curLayer = -1; await loadReview(); }
+async function loadReview() {
+  const r = await api('/api/play/review');
+  if (!r.layers) return;
+  const opened = !rv || r.layer > rv.layer;
+  if (rv && r.layer > rv.layer && !solo) toast(`老师打开了第 ${r.layer} 层：${r.layers[r.layer - 1].title}`);
+  rv = r;
+  // 只在打开了新的一层时重画，免得冲掉学生正在看的内容（比如“如果”推演）
+  if (opened || curLayer < 0) { curLayer = r.layer; renderReview(); }
+}
+async function soloNext() {
+  const r = await api('/api/play/review/next', {});
+  if (r.status !== 'ok') { toast(r.message); return; }
+  rv = null; curLayer = -1; await loadReview();
+}
+function soloNextButton() {
+  if (!solo || !rv || curLayer !== rv.layer || rv.layer >= rv.layers.length) return;
+  const nxt = rv.layers[rv.layer];
+  const d = document.createElement('div'); d.className = 'actions'; d.style.marginTop = '26px';
+  d.innerHTML = `<button class="go" id="soloNext">${rv.layer === 0 ? '开始回看' : '下一层'}：${esc(nxt.title)}</button>`;
+  $('#layerBody').appendChild(d); $('#soloNext').onclick = soloNext;
+}
+function renderReview() {
+  renderReviewBody();
+  soloNextButton();
+}
+function renderReviewBody() {
+  $('#layers').innerHTML = '<h3>复盘课</h3>' + rv.layers.map(l => `<div class="layer ${l.open ? 'open' : ''} ${l.n === curLayer ? 'cur' : ''}" data-l="${l.n}"><span class="n">${l.open ? l.n : '🔒'}</span>${esc(l.title)}</div>`).join('');
+  document.querySelectorAll('.layer.open').forEach(el => el.onclick = () => { curLayer = +el.dataset.l; renderReview(); });
+  const b = $('#layerBody');
+  const ul = a => a.length ? a.join('') : '<div class="muted">—</div>';
+  if (curLayer === 0) {
+    b.innerHTML = `<h2>推演结束了</h2>${rv.ending ? `<div class="box"><b>${esc(rv.ending.label)}</b><div class="steps">${esc(rv.ending.summary)}</div></div>` : ''}${solo ? '<p class="wait">一层一层回看：自己经历了什么、别人那边是什么样、事情为什么会这样，还有哪些可能。</p>' : '<p class="wait">等老师打开第一层。<br>这节课大家一起回看：自己经历了什么、别人那边是什么样、事情为什么会这样，以及还有哪些可能。</p>'}`;
+  } else if (curLayer === 1) {
+    b.innerHTML = `<h2>整章重看</h2><div class="tl">${rv.timeline.map(e => e.kind === 'system' ? `<div class="sys">${esc(e.text)}</div>` : `<div>${e.kind === 'say' ? `<b>${esc(nameOf(e.actor))}</b>　` : ''}${esc(e.text)}</div>`).join('')}</div>`;
+  } else if (curLayer === 2) {
+    b.innerHTML = (rv.thoughts ? `<h2>那时他们在想什么</h2><div class="chips" id="thoughtWho"></div><div class="thoughts" id="thoughts"></div><h2 style="margin-top:34px">换位回放</h2>` : `<h2>换位回放</h2>`) +
+      `<div class="tabs">${rv.perspectives.map((p, i) => `<button class="ghost sm" data-i="${i}">${esc(p.name)}</button>`).join('')}</div><div id="persp"></div>`;
+    b.querySelectorAll('.tabs button').forEach(btn => btn.onclick = () => showPersp(+btn.dataset.i));
+    showPersp(0);
+    if (rv.thoughts) showThoughts('');
+  } else if (curLayer === 3) {
+    const relWord = { trust: '信任', coop: '合作意愿' };
+    b.innerHTML = `<h2>信息怎么传开</h2>` + ul(rv.flows.map(f => `<div class="box">${f.kind === 'rumor' ? '传闻：' : ''}${esc(f.text)}<div class="steps">${f.steps.map(s => `${s.unit ? '第' + s.unit + '节' : '一开始'} ${esc(s.name)}（${esc(s.via)}）`).join(' → ')}${f.never_knew.length ? `<br>始终不知道：${f.never_knew.map(esc).join('、')}` : ''}</div></div>`)) +
+      `<h2 style="margin-top:28px">关系为什么变了</h2>` + ul(rv.relations.map(r => `<div class="box"><b>${esc(r.name)}</b><div class="steps">${r.changes.map(c => `第${c.unit}节　${relWord[c.field]}${c.delta > 0 ? '升' : '降'}：${esc(c.cause)}`).join('<br>') || '没有变化'}</div></div>`));
+  } else if (curLayer === 4) {
+    b.innerHTML = (rv.flow ? `<h2>这一章的路</h2><p class="muted">${rv.flow.class_shown ? '你走的路，和全班同学走过的路。' : '你走的路，和其他走得通的路。'}点你走过的格子，看那时发生了什么。</p><div id="flowBox"></div>` : '') +
+      `<h2${rv.flow ? ' style="margin-top:28px"' : ''}>其他可能</h2><p class="muted">选一件你做过的事，换一种做法看看。</p>` +
+      (rv.moments.length ? `<div class="moments">${rv.moments.map(m => `<button class="mo" data-s="${m.step}"><small>第 ${m.unit} 节</small>${esc(m.text)}</button>`).join('')}</div>` : '<p class="muted">这一局里没有可以换的步骤。</p>') +
+      `<div id="wi"></div>` +
+      (rv.flow ? '' : `<details class="all"><summary>所有走向</summary>` +
+      rv.paths.map(p => `<div class="box">${esc(p.purpose)}${p.fallback ? '<span class="muted">（这件事是自己发生的）</span>' : ''}<div class="steps">${p.landings.map(a => `<span class="alt ${a.happened ? 'on' : ''}">${esc(a.label)}</span>`).join('')}</div></div>`).join('') +
+      `<div class="box">结局<div class="steps">${rv.endings.map(a => `<span class="alt ${a.happened ? 'on' : ''}">${esc(a.label)}</span>`).join('')}</div></div></details>`);
+    if (rv.flow) renderFlow($('#flowBox'), rv.flow);
+    b.querySelectorAll('.mo').forEach(m => m.onclick = () => {
+      b.querySelectorAll('.mo').forEach(x => x.classList.toggle('on', x === m));
+      openMoment(+m.dataset.s);
+    });
+  } else if (curLayer === 5) {
+    if (!rv.survey) { b.innerHTML = `<h2>课后情景题</h2><p class="muted">这一章没有课后题。</p>`; return; }
+    if (rv.survey.done || localStorage.getItem(svKey('post'))) { showCompare(b); return; }
+    b.innerHTML = `<h2>课后情景题</h2><p class="muted">和开始前那几道一样。匿名，没有标准答案。</p><div id="sv"></div>`;
+    surveyForm($('#sv'), rv.survey.questions, 'post', () => { rv.survey.done = true; showCompare(b); });
+  }
+}
+function showCompare(b) {
+  const pre = JSON.parse(localStorage.getItem(svKey('pre')) || 'null');
+  const post = JSON.parse(localStorage.getItem(svKey('post')) || 'null');
+  const txt = (q, id) => q.options.find(o => o.id === id)?.text || '—';
+  b.innerHTML = `<h2>课后情景题</h2><p>交好了。</p>` + (post ? rv.survey.questions.map(q => `<div class="box">${esc(q.text)}<div class="steps">` +
+    (pre ? `开始前你选的是：${esc(txt(q, pre[q.id]))}<br>` : '') + `这一次你选的是：${esc(txt(q, post[q.id]))}</div></div>`).join('') +
+    `<p class="muted" style="font-size:13px">这些只有你自己看得到。</p>` : '');
+}
+
+// ───────── “如果”推演 ─────────
+let wiStep = null, wiOpt = null, wiPick = {};
+async function openMoment(step) {
+  wiStep = step; wiPick = {};
+  const o = await api(`/api/play/whatif?step=${step}`);
+  if (o.status === 'error' || o.status === 'rejected') { $('#wi').innerHTML = `<p class="muted">${esc(o.message)}</p>`; return; }
+  wiOpt = o;
+  $('#wi').innerHTML = `<div class="box"><div class="lbl">当时你</div><b>${esc(o.moment)}</b>
+    <div class="lbl">如果换成</div><div class="pick" id="wiCards">${o.cards.map(c => `<button data-c="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>
+    <div id="wiMore"></div><div class="actions" style="justify-content:flex-start"><button class="go" id="wiGo" disabled>看看会怎样</button></div></div><div id="wiRes"></div>`;
+  $('#wiCards').querySelectorAll('button').forEach(btn => btn.onclick = () => {
+    wiPick = { card: btn.dataset.c };
+    $('#wiCards').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
+    renderWiMore();
+  });
+  $('#wiGo').onclick = runWhatIf;
+}
+function renderWiMore() {
+  const c = wiOpt.cards.find(x => x.id === wiPick.card);
+  const row = (label, key, list) => `<div class="lbl">${label}</div><div class="pick" data-k="${key}">${list.map(x => `<button data-v="${esc(x.id)}" class="${wiPick[key] === x.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>`;
+  let h = '';
+  if (c.target === 'role') h += row('对谁', 'target', wiOpt.roles);
+  if (c.target === 'fact') h += row('哪件事', 'target', wiOpt.facts);
+  if (c.to_role) h += row('告诉谁', 'to', wiOpt.roles);
+  $('#wiMore').innerHTML = h;
+  $('#wiMore').querySelectorAll('.pick').forEach(p => p.querySelectorAll('button').forEach(btn => btn.onclick = () => { wiPick[p.dataset.k] = btn.dataset.v; renderWiMore(); }));
+  $('#wiGo').disabled = (c.target !== 'none' && !wiPick.target) || (c.to_role && !wiPick.to);
+}
+async function runWhatIf() {
+  $('#wiGo').disabled = true;
+  const r = await api('/api/play/whatif', { step: wiStep, ...wiPick });
+  $('#wiGo').disabled = false;
+  if (r.status !== 'ok') { $('#wiRes').innerHTML = `<p class="muted">${esc(r.message)}</p>`; return; }
+  const x = r.result;
+  const say = ls => ls.length ? ls.map(l => `<div class="say">${l.who ? `<b style="display:inline">${esc(l.who)}</b>　${esc(l.text)}` : `<i>${esc(l.text)}</i>`}</div>`).join('') : '<div class="say"><i>没有人说什么。</i></div>';
+  let h = `<div class="two"><div class="box"><div class="lbl">当时</div><b>${esc(x.moment)}</b>${say(x.then_real)}</div><div class="box if"><div class="lbl">如果</div><b>${esc(x.instead)}</b>${say(x.then_alt)}</div></div>`;
+  const people = [...x.people, ...x.learned.map(t => t.includes('没跟别人说过') ? t : '你会知道：' + t)];
+  if (people.length) h += `<div class="box"><div class="lbl">在这条线上</div>${people.map(t => `<div class="say">${esc(t)}</div>`).join('')}</div>`;
+  if (x.changes.length) h += `<div class="box"><div class="lbl">后来</div>${x.changes.map(c => `<div class="say">${esc(c.recap || c.now)}<div class="steps">${esc(c.purpose)}：${esc(c.was)} → ${esc(c.now)}</div></div>`).join('')}</div>`;
+  const endChanged = x.ending_alt && x.ending_real && x.ending_alt.label !== x.ending_real.label;
+  h += `<div class="box"><div class="lbl">结局</div>${endChanged ? `<b>${esc(x.ending_real.label)} → ${esc(x.ending_alt.label)}</b><div class="steps">${esc(x.ending_alt.summary)}</div>` : `还是「${esc(x.ending_alt?.label || '—')}」。`}</div>`;
+  if (!people.length && !x.changes.length && !endChanged) h += `<p class="muted">换了这一步，后来的事大体还是一样。</p>`;
+  if (x.skipped) h += `<p class="muted" style="font-size:13px">你后来做的事里，有 ${x.skipped} 件在这条线上做不了，跳过了。</p>`;
+  $('#wiRes').innerHTML = h;
+}
+function showThoughts(who) {
+  const names = [...new Map(rv.thoughts.map(t => [t.who, t.name])).entries()];
+  $('#thoughtWho').innerHTML = [['', '所有人'], ...names].map(([id, n]) => `<button class="ghost sm${id === who ? ' on' : ''}" data-w="${id}">${esc(n)}</button>`).join('');
+  $('#thoughtWho').querySelectorAll('button').forEach(btn => btn.onclick = () => showThoughts(btn.dataset.w));
+  let unit = 0, h = '';
+  for (const t of rv.thoughts.filter(t => !who || t.who === who)) {
+    if (t.unit !== unit) { unit = t.unit; h += `<div class="u">第 ${unit} 节课</div>`; }
+    h += `<div class="thought"><span class="who">${esc(t.name)}</span><div><span class="doing">${esc(t.doing)}</span><q>${esc(t.text)}</q></div></div>`;
+  }
+  $('#thoughts').innerHTML = h || '<p class="muted">—</p>';
+}
+function showPersp(i) {
+  document.querySelectorAll('.tabs button').forEach((btn, k) => btn.classList.toggle('on', k === i));
+  const p = rv.perspectives[i];
+  $('#persp').innerHTML = `<div class="box"><b>${esc(p.name)} 知道的</b><div class="steps">${p.facts.map(f => esc(f.text)).join('；') || '—'}</div></div>` +
+    `<div class="tl">${p.events.map(e => e.kind === 'system' ? `<div class="sys">${esc(e.text)}</div>` : `<div>${e.kind === 'say' ? `<b>${esc(nameOf(e.actor))}</b>　` : ''}${esc(e.text)}</div>`).join('')}</div>`;
+}
+boot();
+</script>
+</body>
+</html>

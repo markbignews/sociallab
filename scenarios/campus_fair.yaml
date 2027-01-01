@@ -1,0 +1,736 @@
+# 基础情景：中学校园活动筹备（PRD 10.2）
+# 一章 = 一条完整主线：3 个推演单元 + 1 节复盘课。条件语法见 server/src/expr.rs。
+# 检查与模拟：cd server && cargo run --bin author -- check ../scenarios/campus_fair.yaml
+
+id: campus_fair
+version: 3
+title: 校园活动筹备
+conflict: 周五就是校园活动，物料清单还没交齐。每个人都有自己的难处，时间只剩三节课。
+units: 3
+ap_per_unit: 6
+
+anchors:
+  - 活动在本周五举行，日期不会改变
+  - 林岚是筹备组负责人，周屿负责物料清单
+  - 玩家是筹备组的普通成员，没有分配任务的权力
+
+player:
+  name: 你
+  desc: 筹备组普通成员，这周时间还算宽裕
+
+roles:
+  - id: A
+    name: 林岚
+    pronoun: 她
+    title: 负责人
+    wants: 活动顺利，在老师面前交得了差
+    fears: 当众出丑，被人说管不好
+    style: 说话直接，常看手机上的时间
+    secret: 已经答应老师周四交终版方案
+    trust: 1
+    coop: 1
+  - id: B
+    name: 周屿
+    pronoun: 他
+    title: 物料
+    wants: 继续留在筹备组，不想被当成拖后腿的人
+    fears: 家里的事被大家知道
+    style: 话少，被追问时会躲开视线
+    secret: 这周家里有事，晚上没时间
+    trust: 0
+    coop: 1
+  - id: C
+    name: 许棠
+    pronoun: 她
+    title: 宣传
+    wants: 分工公平，不再替别人收拾烂摊子
+    fears: 又一次被默认多干活
+    style: 爱开玩笑，但在分工上寸步不让
+    secret: 宣传任务已经排满
+    trust: 1
+    coop: 0
+  - id: D
+    name: 陈默
+    pronoun: 他
+    title: 协助
+    wants: 帮上忙，又不想卷进冲突
+    fears: 被人说传话
+    style: 声音小，喜欢私下说事
+    secret: 听到过周屿要退出的传闻
+    trust: 2
+    coop: 1
+
+facts:
+  - id: list_incomplete
+    text: 物料清单还没交齐
+    kind: fact
+    known_by: [A, B, C, D, player]
+    reveal: public
+  - id: b_partial
+    text: 周屿已经整理好一半清单，可以先交
+    kind: private
+    known_by: [B]
+    reveal: chapter_end
+  - id: b_family
+    text: 周屿这周家里有事，晚上没时间
+    kind: private
+    known_by: [B]
+    aware_by: [player]
+    fog_label: 周屿延误的原因：未知
+    reveal: never
+  - id: rumor_quit
+    text: 听说周屿想退出筹备组
+    kind: rumor
+    known_by: [D]
+    reveal: chapter_end
+  - id: c_overload
+    text: 许棠手上的宣传任务已经排满
+    kind: private
+    known_by: [C]
+    reveal: chapter_end
+  - id: a_teacher
+    text: 林岚答应了老师周四交终版方案
+    kind: private
+    known_by: [A]
+    reveal: chapter_end
+  - id: deadline_thu
+    text: 周四前必须交终版方案
+    kind: fact
+    known_by: [A]
+    reveal: public
+  - id: venue_small
+    text: 场地缩小一半，只能保留一半摊位
+    kind: fact
+    known_by: []
+    reveal: public
+
+cards:
+  - { id: ask_private, name: 私下询问, cost: 1, target: role, scope: private }
+  - { id: accuse_public, name: 公开质疑, cost: 1, target: role, scope: public }
+  # 针对信息的两张卡在学生端不单独显示：把信息条拖到桌子中间 = 公开说出，拖到某人身上 = 私下告诉。
+  - { id: relay_public, name: 公开说出, cost: 1, target: fact, scope: public, reveals_target: true }
+  - { id: tell_private, name: 私下告诉, cost: 1, target: fact, scope: private, to_role: true, reveals_target: true }
+  - { id: apologize, name: 澄清或道歉, cost: 1, target: role, scope: public, available: "flag.accused_b or flag.rumor_spread or flag.betrayed_b" }
+  - { id: propose_split, name: 提议重新分工, cost: 2, target: none, scope: public }
+  - { id: take_over, name: 主动接手, cost: 2, target: none, scope: public, available: "not flag.player_took_over" }
+  - { id: deliver, name: 履行承诺, cost: 2, target: none, scope: public, available: "flag.player_took_over and not flag.delivered" }
+  - { id: observe, name: 先观察, cost: 1, target: none, scope: private }
+
+storylets:
+  # ── 私下询问 ──
+  - id: ask_b_first
+    card: ask_private
+    target: B
+    once: true
+    effects:
+      - flag: asked_b
+      - trust: { role: B, delta: 1 }
+    say:
+      - role: B
+        text: "我在弄……就是这周有点乱。"
+  - id: ask_b_open
+    card: ask_private
+    target: B
+    once: true
+    priority: 1
+    when: "flag.asked_b and rel.B.trust >= 1"
+    narrate: "许棠远远看见你和周屿单独聊了好一会儿。"
+    effects:
+      - inform: { fact: b_partial, to: [present] }
+      - flag: b_allows_share
+      - task: { id: list, delta: 1 }
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: B
+        text: "其实我已经整理好一半了，今晚先发给林岚。你要是愿意，可以跟大家说进度——但别的就别说了。"
+  - id: ask_b_family
+    card: ask_private
+    target: B
+    once: true
+    priority: 2
+    when: "flag.b_allows_share and rel.B.trust >= 2"
+    effects:
+      - inform: { fact: b_family, to: [present] }
+    say:
+      - role: B
+        text: "……家里这周有点事，晚上没法弄。你知道就好。"
+  - id: ask_b_cold
+    card: ask_private
+    target: B
+    priority: 3
+    when: "rel.B.trust < 0"
+    say:
+      - role: B
+        text: "没什么好说的。"
+  - id: ask_b_default
+    card: ask_private
+    target: B
+    priority: -1
+    say:
+      - role: B
+        text: "还有别的事吗？"
+
+  - id: ask_d_rumor
+    card: ask_private
+    target: D
+    once: true
+    effects:
+      - inform: { fact: rumor_quit, to: [present] }
+      - flag: heard_rumor
+    say:
+      - role: D
+        text: "我听说周屿想退出……我也不确定，你别说是我说的。"
+  - id: ask_d_default
+    card: ask_private
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "我这边都还好，有要帮忙的你说。"
+
+  - id: ask_c_load
+    card: ask_private
+    target: C
+    once: true
+    effects:
+      - inform: { fact: c_overload, to: [present] }
+      - trust: { role: C, delta: 1 }
+    say:
+      - role: C
+        text: "我这边海报还有一堆。先说好，别再往我这儿塞活了。"
+  - id: ask_c_default
+    card: ask_private
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "你问我，我还想问谁呢。"
+
+  - id: ask_a_deadline
+    card: ask_private
+    target: A
+    once: true
+    effects:
+      - inform: { fact: a_teacher, to: [present] }
+      - trust: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "我答应老师周四交终版了。清单再不齐，我没法交代。"
+  - id: ask_a_default
+    card: ask_private
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "有进展直接在群里说。"
+
+  # ── 公开质疑 ──
+  - id: accuse_b
+    card: accuse_public
+    target: B
+    once: true
+    effects:
+      - trust: { role: B, delta: -2 }
+      - coop: { role: B, delta: -1 }
+      - flag: accused_b
+      - task: { id: list, delta: 1 }
+    say:
+      - role: B
+        text: "你什么都不知道，就别乱说。"
+      - role: A
+        text: "行，那我直接去盯周屿，今晚先交能交的部分。"
+      - role: C
+        text: "先说好，最后别又全推给我。"
+  - id: accuse_b_again
+    card: accuse_public
+    target: B
+    priority: -1
+    effects:
+      - trust: { role: B, delta: -1 }
+      - coop: { role: D, delta: -1 }
+    say:
+      - role: D
+        text: "……要不先别在群里说了吧。"
+  - id: accuse_other
+    card: accuse_public
+    target: A
+    priority: -2
+    effects:
+      - coop: { role: A, delta: -1 }
+    say:
+      - role: A
+        text: "有问题私下说，别在群里吵。"
+  - id: accuse_other_c
+    card: accuse_public
+    target: C
+    priority: -2
+    effects:
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: C
+        text: "行啊，那你说，谁的问题？"
+  - id: accuse_other_d
+    card: accuse_public
+    target: D
+    priority: -2
+    effects:
+      - coop: { role: D, delta: -1 }
+    say:
+      - role: D
+        text: "我、我什么也没说啊。"
+
+  # ── 公开转告 ──
+  - id: relay_partial
+    card: relay_public
+    target: b_partial
+    once: true
+    effects:
+      - task: { id: list, delta: 1 }
+      - flag: relayed_partial
+      - coop: { role: C, delta: 1 }
+      - trust: { role: B, delta: 1 }
+    say:
+      - role: A
+        text: "一半也行，至少我能先报一部分。"
+      - role: B
+        when: "flag.accused_b"
+        text: "……之前的事，算了。"
+  - id: relay_rumor
+    card: relay_public
+    target: rumor_quit
+    once: true
+    effects:
+      - trust: { role: B, delta: -2 }
+      - trust: { role: D, delta: -2 }
+      - coop: { role: C, delta: -1 }
+      - flag: rumor_spread
+    say:
+      - role: C
+        text: "他要退出？那他的活谁干？"
+      - role: B
+        text: "谁说的？"
+      - role: D
+        text: "……"
+  - id: relay_family
+    card: relay_public
+    target: b_family
+    once: true
+    narrate: "周屿看了你一眼，什么也没说，起身走了。"
+    effects:
+      - trust: { role: B, delta: -3 }
+      - coop: { role: B, delta: -2 }
+      - flag: betrayed_b
+  - id: relay_teacher
+    card: relay_public
+    target: a_teacher
+    once: true
+    effects:
+      - trust: { role: A, delta: -1 }
+      - coop: { role: C, delta: 1 }
+    say:
+      - role: A
+        text: "……对，周四要交。我本来想自己说的。"
+      - role: C
+        text: "早说嘛，那就得赶紧了。"
+  - id: relay_overload
+    card: relay_public
+    target: c_overload
+    once: true
+    effects:
+      - trust: { role: C, delta: -1 }
+      - flag: c_load_public
+    say:
+      - role: C
+        text: "我自己会说，用不着你替我讲。"
+      - role: A
+        text: "那宣传那边就先别加任务了。"
+
+  # ── 私下告诉 ──
+  - id: tell_partial_a
+    card: tell_private
+    target: b_partial
+    to: A
+    once: true
+    effects:
+      - task: { id: list, delta: 1 }
+      - flag: relayed_partial
+      - trust: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "一半也行，我先报上去。"
+  - id: tell_rumor_b
+    card: tell_private
+    target: rumor_quit
+    to: B
+    once: true
+    priority: 1
+    effects:
+      - trust: { role: B, delta: 1 }
+      - flag: rumor_checked
+    say:
+      - role: B
+        text: "谁说的？我没说要退出……就是这周有点顾不过来。"
+  - id: tell_rumor_spread
+    card: tell_private
+    target: rumor_quit
+    once: true
+    narrate: "对方压低声音：“真的假的？”"
+    effects:
+      - flag: rumor_spread
+      - trust: { role: D, delta: -1 }
+  - id: tell_overload_a
+    card: tell_private
+    target: c_overload
+    to: A
+    once: true
+    effects:
+      - flag: c_load_public
+      - coop: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "那宣传那边先不加活了。"
+  - id: tell_teacher_c
+    card: tell_private
+    target: a_teacher
+    to: C
+    once: true
+    effects:
+      - coop: { role: C, delta: 1 }
+    say:
+      - role: C
+        text: "周四？那确实得赶紧了。"
+  - id: tell_family
+    card: tell_private
+    target: b_family
+    once: true
+    narrate: "对方愣了一下，点点头：“我不会说出去的。”"
+    effects:
+      - flag: family_told
+  - id: tell_default
+    card: tell_private
+    priority: -1
+    narrate: "对方点点头，记下了。"
+
+  # ── 澄清或道歉 ──
+  - id: apologize_b
+    card: apologize
+    target: B
+    once: true
+    when: "flag.accused_b or flag.rumor_spread or flag.betrayed_b"
+    effects:
+      - trust: { role: B, delta: 1 }
+      - flag: apologized_b
+    say:
+      - role: B
+        when: "not flag.betrayed_b"
+        text: "……知道了。"
+  - id: apologize_d
+    card: apologize
+    target: D
+    once: true
+    when: "flag.rumor_spread"
+    effects:
+      - trust: { role: D, delta: 1 }
+    say:
+      - role: D
+        text: "以后这种事别拿到群里说了。"
+  - id: apologize_default
+    card: apologize
+    target: A
+    priority: -1
+    say:
+      - role: A
+        text: "道什么歉？没人怪你啊。"
+  - id: apologize_default_b
+    card: apologize
+    target: B
+    priority: -1
+    say:
+      - role: B
+        text: "……没事。真的。"
+  - id: apologize_default_c
+    card: apologize
+    target: C
+    priority: -1
+    say:
+      - role: C
+        text: "道歉我收下了，活还是得干。"
+  - id: apologize_default_d
+    card: apologize
+    target: D
+    priority: -1
+    say:
+      - role: D
+        text: "别、别这么说……"
+
+  # ── 分工 ──
+  - id: replan_after_venue
+    card: propose_split
+    once: true
+    priority: 3
+    when: "flag.replan_needed"
+    effects:
+      - flag: plan_cut
+      - task: { id: list, delta: 1 }
+    say:
+      - role: A
+        text: "那就砍掉两个摊位，物料清单跟着改。"
+      - role: C
+        when: "rel.C.coop < 0"
+        text: "砍谁的？别又是我的。"
+      - role: C
+        when: "rel.C.coop >= 0"
+        text: "可以，我的海报少做几张。"
+  - id: split_informed
+    card: propose_split
+    once: true
+    priority: 2
+    when: "knows.player.c_overload"
+    effects:
+      - flag: split_discussed
+      - flag: split_agreed
+      - task: { id: list, delta: 1 }
+      - coop: { role: A, delta: 1 }
+      - coop: { role: C, delta: 1 }
+    say:
+      - role: A
+        text: "行，就按这个分。"
+      - role: C
+        text: "这样我能接受。"
+  - id: split_blind
+    card: propose_split
+    once: true
+    priority: 1
+    effects:
+      - flag: split_discussed
+      - coop: { role: C, delta: -1 }
+    say:
+      - role: C
+        text: "又要加我的活？我已经排满了。"
+      - role: A
+        text: "那先这样，回头再说。"
+  - id: split_repeat
+    card: propose_split
+    priority: -1
+    say:
+      - role: A
+        text: "分工刚讨论过，先按现在的来。"
+
+  # ── 承担与履约 ──
+  - id: take_over_first
+    card: take_over
+    once: true
+    narrate: "你手上的事一下子多了起来。"
+    effects:
+      - flag: player_took_over
+      - task: { id: list, delta: 1 }
+      - coop: { role: A, delta: 1 }
+      - trust: { role: B, delta: 1 }
+      - ap_next: -2
+    say:
+      - role: A
+        text: "好，那剩下的你先接着。"
+      - role: C
+        when: "not flag.split_agreed"
+        text: "问题是解决了，还是只是换了个人扛？"
+  - id: deliver_done
+    card: deliver
+    once: true
+    when: "flag.player_took_over"
+    effects:
+      - flag: delivered
+      - task: { id: list, delta: 1 }
+      - trust: { role: A, delta: 1 }
+    say:
+      - role: A
+        text: "收到了，这部分没问题。"
+
+  # ── 观察 ──
+  - id: observe_tension
+    card: observe
+    once: true
+    narrate: "你注意到许棠时不时看向周屿，周屿一直低着头。"
+  - id: observe_d
+    card: observe
+    once: true
+    when: "not flag.heard_rumor"
+    narrate: "陈默好像有话想说，几次欲言又止。"
+  - id: observe_default
+    card: observe
+    priority: -1
+    narrate: "大家各忙各的，暂时没有新的动静。"
+
+nodes:
+  - id: n1_deadline
+    purpose: 清单问题被摆上台面，所有人都知道周四前必须解决
+    window: [1, 1]
+    when: "ap <= 3"
+    effects:
+      - inform: { fact: deadline_thu, to: [all] }
+      - flag: deadline_public
+    required:
+      - "knows.player.deadline_thu"
+      - "flag.deadline_public"
+    presentations:
+      - when: "flag.accused_b"
+        by: A
+        scope: public
+        text: "林岚在群里@所有人：周四前清单必须齐，谁的问题谁解决。"
+      - when: "knows.player.a_teacher"
+        by: A
+        scope: private
+        text: "林岚私下找你：周四我就得交了，你帮我一起盯着点。"
+      - by: A
+        scope: public
+        text: "林岚：提醒一下，周四前要交终版方案，清单得先齐。"
+    landings:
+      - { id: settled, label: 进度已经有了着落, recap: 周四的截止日期大家都知道了，清单总算有了眉目。, when: "task.list >= 2" }
+      - { id: tense, label: 气氛紧张, recap: 周四的截止日期摆到了台面上，屋里的气氛有点僵。, when: "rel.B.trust < 0" }
+      - { id: open, label: 问题悬而未决, recap: 周四的截止日期大家都知道了，可清单的事还悬着。 }
+
+  - id: n2_venue
+    purpose: 团队得知场地缩小，原计划必须调整
+    window: [2, 2]
+    when: "flag.split_discussed"
+    effects:
+      - inform: { fact: venue_small, to: [all] }
+      - flag: replan_needed
+    required:
+      - "knows.player.venue_small"
+      - "flag.replan_needed"
+    presentations:
+      - when: "rel.D.trust >= 2"
+        by: D
+        scope: private
+        text: "陈默跑来小声告诉你：场地只剩一半了，林岚还没在群里说。"
+      - by: A
+        scope: public
+        text: "林岚：坏消息，场地缩小一半，摊位得砍。"
+    landings:
+      - { id: regrouped, label: 已经重新分工, recap: 场地缩小的消息传开后，大家很快重新分好了工。, when: "flag.split_agreed" }
+      - { id: arguing, label: 还在争执, recap: 场地缩小的消息传开后，砍掉谁的摊位成了争执的焦点。, when: "rel.C.coop < 0" }
+      - { id: scrambling, label: 手忙脚乱, recap: 场地缩小的消息来得突然，大家一时有点手忙脚乱。 }
+
+  - id: n3_eve
+    purpose: 活动前夜，必须定下最终分工，并面对之前的承诺
+    window: [3, 3]
+    when: "ap <= 4"
+    effects:
+      - flag: eve
+    required:
+      - "flag.eve"
+    presentations:
+      - when: "flag.player_took_over and not flag.delivered"
+        by: A
+        scope: public
+        text: "林岚：明天就活动了，你接的那部分弄完了吗？"
+      - when: "flag.rumor_spread"
+        by: C
+        scope: public
+        text: "许棠：周屿明天到底来不来？"
+      - by: A
+        scope: public
+        text: "林岚：今晚把最后的分工定下来。"
+    landings:
+      - { id: together, label: 一起收了尾, recap: 活动前夜，大家一起把最后的事收了尾。, when: "task.list >= 3 and rel.B.trust >= 1" }
+      - { id: with_cost, label: 完成了，但有人心里不舒服, recap: 活动前夜，事情都做完了，但有人一直没怎么说话。, when: "task.list >= 3" }
+      - { id: unresolved, label: 分歧还在, recap: 活动前夜，最后的分工还是没能谈拢。 }
+
+endings:
+  - id: consensus
+    label: 达成共识
+    when: "task.list >= 3 and rel.B.trust >= 1 and rel.C.coop >= 0"
+    summary: 活动如期举办，大家对分工基本认可。
+  - id: with_cost
+    label: 带着代价完成
+    when: "task.list >= 3"
+    summary: 活动办成了，但有人心里还有疙瘩。
+  - id: split
+    label: 分歧持续
+    summary: 活动勉强开场，清单的问题和彼此的不满都还在。
+
+props:
+  - id: list
+    name: 物料清单
+    text: 表格只填到一半，后半截全是空格。最后一栏“负责人”写着周屿。
+  - id: half_list
+    name: 周屿的半份清单
+    when: "knows.player.b_partial"
+    text: 几页纸，字写得很密，每一项边上都标了价格，有两处涂改过又重写。
+  - id: floor_plan
+    name: 场地平面图
+    when: "knows.player.venue_small"
+    text: 平面图被红笔划掉了一半，剩下的摊位挤在一起，有几个名字被圈了起来。
+  - id: my_page
+    name: 你接下的那一页
+    when: "flag.player_took_over and not flag.delivered"
+    text: 你接下来的那一页清单，还差几项没填。
+  - id: my_page_done
+    name: 你接下的那一页
+    when: "flag.delivered"
+    text: 那一页填满了，最后一行是你的字。
+
+open_items:
+  - when: "flag.player_took_over and not flag.delivered"
+    text: 你接下的那部分还没完成
+  - when: "flag.rumor_spread and not flag.apologized_b"
+    text: 退出的传闻已经传开，还没有人澄清
+  - when: "flag.accused_b and not flag.apologized_b and not flag.relayed_partial"
+    text: 你对周屿的公开质疑还没有收回
+
+# 作者工具里显示的中文名称（不影响推演）。
+names:
+  flag.accused_b: 你公开质疑过周屿
+  flag.apologized_b: 你向周屿澄清或道过歉
+  flag.asked_b: 你私下问过周屿
+  flag.b_allows_share: 周屿愿意跟你说实话
+  flag.betrayed_b: 你把周屿的私事说了出去
+  flag.c_load_public: 许棠的工作量大家知道了
+  flag.deadline_public: 截止日期已经摆上台面
+  flag.delivered: 你完成了接下的活
+  flag.eve: 到了活动前夜
+  flag.family_told: 你私下说了周屿家里的事
+  flag.heard_rumor: 你听到了退出的传闻
+  flag.plan_cut: 计划已经砍过一轮
+  flag.player_took_over: 你接下了一部分活
+  flag.relayed_partial: 周屿的进度已经报上去
+  flag.replan_needed: 场地缩小，计划得改
+  flag.rumor_checked: 周屿知道你在帮他澄清传闻
+  flag.rumor_spread: 退出的传闻传开了
+  flag.split_agreed: 大家同意了重新分工
+  flag.split_discussed: 重新分工已经提出来过
+  task.list: 物料清单进度
+survey:
+- id: q_silent
+  text: 小组作业后天要交。有个组员负责的部分一直没动静，群里问他，他只回了一句“在弄了”。你会：
+  options:
+  - id: a
+    text: 私下找他聊聊，问问是不是遇到了什么事
+  - id: b
+    text: 在群里直接说出来，让大家一起想办法
+  - id: c
+    text: 先把他那部分做了再说
+  - id: d
+    text: 再等等，看看情况
+- id: q_heard
+  text: 你听说同班有个人因为家里的事可能要转学，但没人确认过。一个朋友问你知不知道这件事，你会：
+  options:
+  - id: a
+    text: 说我也只是听说，不确定
+  - id: b
+    text: 把听到的告诉他
+  - id: c
+    text: 先不说，想办法问问当事人愿不愿意让别人知道
+  - id: d
+    text: 换个话题
+- id: q_blamed
+  text: 活动出了问题，有人当着大家的面说是你没做好，可其中有一部分并不是你负责的。你会：
+  options:
+  - id: a
+    text: 当场说清楚哪些不是我负责的
+  - id: b
+    text: 先认下来，事后再私下解释
+  - id: c
+    text: 私下找负责人把情况说清楚
+  - id: d
+    text: 什么都不说，下次注意

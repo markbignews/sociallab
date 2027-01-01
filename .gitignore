@@ -1,0 +1,15 @@
+server/target/
+server/pro_runs/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+llm.env
+*.pem
+*.key
+.DS_Store
+scenarios/.history/
+__pycache__/
+*.pyc

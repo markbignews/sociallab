@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>YUYU SocialLab · 老师端</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  body { display:grid; grid-template-rows:52px 1fr; height:100vh; overflow:hidden; }
+  .wrap { display:grid; grid-template-columns:220px 1fr; min-height:0; }
+  nav { background:var(--panel); border-right:1px solid var(--line); padding:18px 10px; overflow:auto; }
+  nav h3 { font-size:13px; color:var(--muted); font-weight:500; margin:0 0 10px 8px; }
+  nav a { display:block; padding:9px 10px; border-radius:9px; cursor:pointer; }
+  nav a small { display:block; color:var(--muted); font-size:12px; }
+  nav a.on { background:var(--soft); font-weight:600; }
+  main { overflow:auto; padding:26px 36px 60px; }
+  h2 { margin:0 0 4px; }
+  .sub { color:var(--muted); margin-bottom:22px; }
+  .grid2 { display:grid; grid-template-columns:1.25fr 1fr; gap:20px; align-items:start; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:20px; }
+  .panel h3 { margin:0 0 12px; font-size:15px; }
+  .bar { display:flex; height:30px; border-radius:8px; overflow:hidden; background:var(--soft); margin-bottom:8px; }
+  .bar div { display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; white-space:nowrap; transition:flex .5s; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; color:var(--muted); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle; }
+  .students { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:14px; }
+  .stu { border:1px solid var(--line); border-radius:10px; padding:8px 11px; font-size:14px; background:#fff; }
+  .stu small { display:block; color:var(--muted); font-size:12px; }
+  .stu .st { float:right; font-size:12px; padding:1px 7px; border-radius:6px; background:var(--soft); color:var(--muted); }
+  .stu .st.done { background:#e6efe1; color:#4f7a3f; }
+  .stu .st.playing { background:var(--accent-soft); color:var(--accent); }
+  .steps { list-style:none; padding:0; margin:0 0 14px; }
+  .steps li { display:flex; gap:10px; align-items:center; padding:7px 0; color:var(--muted); }
+  .steps .n { width:24px; height:24px; border-radius:50%; background:var(--soft); display:flex; align-items:center; justify-content:center; font-size:12px; flex:none; }
+  .steps li.open { color:var(--ink); } .steps li.open .n { background:var(--accent); color:#fff; }
+  .steps li.next { color:var(--ink); font-weight:600; }
+  .note { font-size:13px; color:var(--muted); margin-top:10px; line-height:1.6; }
+  .path { margin-bottom:14px; }
+  .sq { margin-top:16px; } .sq .t { margin-bottom:6px; line-height:1.6; }
+  .sq table { width:100%; border-collapse:collapse; font-size:13px; }
+  .sq th { text-align:left; color:var(--muted); font-weight:500; padding:4px 6px; }
+  .sq td { padding:5px 6px; border-top:1px solid var(--line); } .sq td:first-child { width:46%; }
+  .pb { display:inline-block; width:90px; height:8px; background:var(--soft); border-radius:4px; margin-right:6px; vertical-align:middle; overflow:hidden; }
+  .pb i { display:block; height:100%; background:var(--accent); }
+  .path .t { font-size:14px; margin-bottom:5px; }
+  .alt { display:inline-block; padding:3px 10px; border-radius:8px; margin:3px 5px 3px 0; font-size:13px; }
+  .alt.on { background:var(--accent); color:#fff; }
+  .alt.off { border:1px dashed var(--line); color:var(--muted); }
+  .empty { color:var(--muted); padding:40px; }
+  .alerts { border-color:#e7b9a6; background:#fff7f3; }
+  .alerts h3 { color:var(--warn); }
+  .al { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px dashed #efd3c6; font-size:14px; }
+  .al:last-child { border-bottom:0; } .al .grow { flex:1; } .al small { color:var(--muted); }
+</style>
+</head>
+<body>
+<header class="top"><span class="brand">YUYU SocialLab</span><span class="muted">老师端</span><span class="grow"></span><span class="who" id="who"></span><button class="ghost sm" onclick="logout()">退出</button></header>
+<div class="wrap">
+  <nav id="nav"><h3>我的班级</h3></nav>
+  <main id="main"><div class="empty">加载中…</div></main>
+</div>
+<script src="common.js"></script>
+<script src="flow.js"></script>
+<script>
+// 收集页面报错，供自动测试读取
+window.__errs = [];
+addEventListener('error', e => __errs.push(String(e.message)));
+addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));
+</script>
+<script>
+let classes = [], cur = null, board = null, timer = null;
+const COLORS = { not_started: '#cdbfa9', done: '#6f9a5c' }, UNIT_COLORS = ['#e3a77c', '#d48a59', '#c0703a', '#a95f30', '#8f4f27'];
+
+async function boot() {
+  const me = await api('/api/me');
+  if (me.role !== 'teacher') { location.href = '/play.html'; return; }
+  $('#who').textContent = me.name;
+  classes = await api('/api/teacher/classes');
+  if (!classes.length) { $('#main').innerHTML = '<div class="empty">还没有分配班级。</div>'; return; }
+  pick(classes[0].id);
+}
+function renderNav() {
+  $('#nav').innerHTML = '<h3>我的班级</h3>' + classes.map(c => `<a class="${c.id === cur ? 'on' : ''}" data-c="${esc(c.id)}">${esc(c.name)}<small>${esc(c.scenario || '')}</small></a>`).join('');
+  document.querySelectorAll('#nav a').forEach(a => a.onclick = () => pick(a.dataset.c));
+}
+function pick(id) { cur = id; renderNav(); load(); clearInterval(timer); timer = setInterval(load, 5000); }
+async function load() { board = await api(`/api/teacher/classes/${encodeURIComponent(cur)}`); render(); }
+
+function render() {
+  const b = board, total = b.students.length, units = b.scenario.units;
+  const count = st => b.students.filter(st).length;
+  const segs = [['未开始', COLORS.not_started, count(s => s.state === 'not_started')]];
+  for (let u = 1; u <= units; u++) segs.push([`第 ${u} 节`, UNIT_COLORS[u - 1] || '#c0703a', count(s => s.state === 'playing' && s.unit === u)]);
+  segs.push(['已走完', COLORS.done, b.done]);
+  const stLabel = s => s.state === 'done' ? '已走完' : s.state === 'playing' ? `第 ${s.unit} 节` : '未开始';
+  const L = b.review_layer, notDone = total - b.done;
+
+  const CAT = { distress: '可能需要关心', harm: '涉及伤害真实的人', privacy: '写了真实的个人信息' };
+  let h = `<h2>${esc(b.class.name)}</h2><div class="sub">${esc(b.scenario.title)} · ${b.class.tier === 'standard' ? 'Standard' : 'Lite'} · ${units} 节推演 + 1 节复盘课 · ${total} 名学生</div>`;
+  if (b.alerts.length) h += `<div class="panel alerts"><h3>需要关注（${b.alerts.length}）</h3>` +
+    b.alerts.map(a => `<div class="al"><b>${esc(a.name)}</b><small>${esc(a.account)}</small><span class="grow">${esc(CAT[a.category] || a.category)}</span><small>${esc(a.at.slice(5, 16))}</small><button class="ghost sm" data-al="${a.id}">已处理</button></div>`).join('') +
+    `<div class="note">系统只记录类别和时间，不保存学生写的原话。请按学校的流程线下了解情况。</div></div>`;
+  h += `<div class="grid2"><div>`;
+  h += `<div class="panel"><h3>进度</h3><div class="bar">${segs.filter(s => s[2]).map(s => `<div style="flex:${s[2]};background:${s[1]}">${s[2]}</div>`).join('')}</div>
+        <div class="legend">${segs.map(s => `<span><i style="background:${s[1]}"></i>${s[0]} ${s[2]}</span>`).join('')}</div>
+        <div class="students">${b.students.map(s => `<div class="stu"><span class="st ${s.state}">${stLabel(s)}</span>${esc(s.name)}<small>${esc(s.account)}</small></div>`).join('')}</div>
+        <div class="note">这里只显示进度。学生在推演里做了什么、说了什么，老师端看不到。</div></div>`;
+  h += `</div></div><div>`;
+  h += `<div class="panel"><h3>复盘课</h3><ul class="steps">${b.layers.map((t, i) => `<li class="${i < L ? 'open' : i === L ? 'next' : ''}"><span class="n">${i + 1}</span>${esc(t)}${i < L ? '<span class="muted" style="margin-left:auto;font-size:12px">已打开</span>' : ''}</li>`).join('')}</ul>`;
+  if (L < b.layers.length) h += `<button class="go" id="next" ${b.done ? '' : 'disabled'}>打开第 ${L + 1} 层：${esc(b.layers[L])}</button>`;
+  else h += `<div class="note">各层都已打开。</div>`;
+  h += `<div class="note">${!b.done ? '还没有同学走完全章。' : notDone ? `还有 ${notDone} 人没走完，他们走完后会直接看到已经打开的各层。` : '全班都走完了。'}<br>打开的层对全班同时生效，不能收回。</div></div>`;
+  h += `</div></div>`;
+  h += `<div class="panel"><h3>全班推演图</h3>` + (b.flow ? `<div class="note" style="margin:-4px 0 8px">全班走过哪些路。不显示人数和比例。</div><div id="tflow"></div>`
+    : `<div class="note">走完全章的同学达到 ${b.min_group} 人后显示（现在 ${b.done} 人）。人数太少时容易认出是谁，所以不显示。</div>`) + `</div>`;
+  if (b.survey) {
+    const cell = v => v === null ? '<td class="muted">—</td>' : `<td><span class="pb"><i style="width:${v}%"></i></span>${v}%</td>`;
+    h += `<div class="panel"><h3>课前 / 课后情景题</h3><div class="note" style="margin-top:0">匿名，没有标准答案。答题人数：课前 ${b.survey.pre_n}，课后 ${b.survey.post_n}。某一阶段不到 ${b.min_group} 人时不显示比例。</div>` +
+      b.survey.questions.map(q => `<div class="sq"><div class="t">${esc(q.text)}</div><table><tr><th></th><th>课前</th><th>课后</th></tr>${q.options.map(o => `<tr><td>${esc(o.text)}</td>${cell(o.pre)}${cell(o.post)}</tr>`).join('')}</table></div>`).join('') + `</div>`;
+  }
+  $('#main').innerHTML = h;
+  if (b.flow) renderFlow($('#tflow'), b.flow, { mine: false });
+  document.querySelectorAll('[data-al]').forEach(btn => btn.onclick = async () => {
+    await api(`/api/teacher/classes/${encodeURIComponent(cur)}/alerts/${btn.dataset.al}/done`, {}); load();
+  });
+  const nb = $('#next');
+  if (nb) nb.onclick = async () => {
+    nb.disabled = true;
+    const r = await api(`/api/teacher/classes/${encodeURIComponent(cur)}/review/next`, {});
+    if (r.status === 'ok') toast(`已打开第 ${r.review_layer} 层`); else toast(r.message);
+    load();
+  };
+}
+boot();
+</script>
+</body>
+</html>

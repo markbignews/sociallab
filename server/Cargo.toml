@@ -1,0 +1,22 @@
+[package]
+name = "yuyu-server"
+version = "0.1.0"
+description = "YUYU SocialLab — AI social relationship simulation and reflection platform"
+license-file = "../LICENSE"
+repository = "https://github.com/markbignews/sociallab"
+edition = "2021"
+default-run = "yuyu-server"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = "0.8"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["fs"] }
+uuid = { version = "1", features = ["v4"] }

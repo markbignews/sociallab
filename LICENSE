@@ -1,0 +1,86 @@
+YUYU SocialLab Noncommercial License 1.0
+SPDX-License-Identifier: LicenseRef-YUYU-SocialLab-Noncommercial-1.0
+
+Copyright (c) 2027 YUYU SocialLab contributors.
+
+1. Scope
+
+This license applies to original source code, documentation, scenario data,
+and other original materials in this repository (the "Materials"), except
+where a file or component carries a separate license or copyright notice.
+Third-party dependencies and materials remain subject to their own licenses.
+
+2. Noncommercial Permission
+
+Subject to the conditions below, the copyright holders grant you a worldwide,
+non-exclusive, royalty-free permission to use, reproduce, study, modify, and
+distribute the Materials, including modified versions, solely for
+noncommercial purposes.
+
+You must retain this license and existing copyright and attribution notices
+in all copies or substantial portions of the Materials. If you distribute
+modified versions, you must identify your changes and preserve these
+noncommercial restrictions for the Materials and your modifications to them.
+You may not offer any part of the Materials under terms that permit
+commercial use without prior written authorization from the relevant rights
+holders.
+
+3. Commercial Use Is Prohibited
+
+"Commercial use" means any use primarily intended for or directed toward
+commercial advantage, monetary compensation, or the operation of a commercial
+business, whether the benefit is direct or indirect and whether or not the
+Materials themselves are sold.
+
+Without prior written authorization from the relevant rights holders, you
+may not use the Materials or modified versions of them:
+
+(a) in a product or service offered for sale, subscription, licensing fees,
+    advertising revenue, or other commercial compensation;
+(b) to operate a paid hosted service, SaaS offering, API, or deployment for
+    customers;
+(c) to provide paid courses, training, consulting, or other fee-based services;
+(d) as part of a commercial product or an organization's commercial operations,
+    including internal business use; or
+(e) for resale, commercial redistribution, or other direct or indirect
+    commercial exploitation.
+
+An organization's status as an educational institution, research institution,
+nonprofit, charity, or government body does not exempt commercial activities
+from these restrictions. Noncommercial personal study, research, evaluation,
+and unpaid educational use are permitted subject to this license.
+
+4. Separate Commercial Authorization
+
+Commercial rights are not granted by this license. Commercial use requires
+separate, prior written authorization from the relevant rights holders.
+Contact the repository maintainer at https://github.com/markbignews/sociallab
+for licensing inquiries. A request or discussion does not itself grant any
+commercial rights.
+
+5. Names and Third-Party Rights
+
+This license grants no trademark rights and no right to imply endorsement by
+the copyright holders or by YUYU SocialLab. It does not alter the licenses of
+third-party dependencies or grant rights the copyright holders do not own.
+Rights that cannot lawfully be restricted remain unaffected.
+
+6. Termination
+
+Your permissions under this license terminate automatically if you violate
+its terms. After termination, you must stop using and distributing the
+Materials unless the relevant rights holders grant written reinstatement.
+
+7. Disclaimer
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE MAXIMUM EXTENT
+PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDERS AND CONTRIBUTORS SHALL
+NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT
+OF, OR IN CONNECTION WITH THE MATERIALS OR THEIR USE.
+
+8. Language
+
+This English license text governs. Any summary or translation is provided
+for convenience and does not replace these terms.
