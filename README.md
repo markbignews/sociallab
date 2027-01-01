@@ -2,7 +2,7 @@
 
 **AI 社会关系模拟与认知探索平台。**
 
-源码公开，按 [YUYU SocialLab 非商业许可](LICENSE) 使用。**禁止未经书面授权的商业使用。**
+源码公开，按 [PolyForm Noncommercial 1.0.0](LICENSE) 使用。**协议许可范围之外的商业使用须另行取得授权。**
 
 进入一个故事，尝试沟通、合作、拒绝与修复，观察不同选择如何影响人物关系和事件走向，再通过复盘理解每个人当时知道什么、在意什么。
 
@@ -165,8 +165,8 @@ cargo build --release --locked
 
 ## 许可与商业使用
 
-本项目原创代码、文档与情景数据采用 [YUYU SocialLab Noncommercial License 1.0](LICENSE)。允许非商业学习、研究、评估、修改与分发；分发时须保留许可证和版权声明，说明修改，并保留非商业限制。第三方依赖遵循各自的许可证。
+本项目原创代码、文档与情景数据采用标准的 [PolyForm Noncommercial License 1.0.0](LICENSE)，允许在协议规定的用途内使用、修改、分发和 fork；分发时须保留协议或协议链接及必要的版权声明。第三方依赖仍遵循各自的许可证。
 
-**未经相关权利人事先书面授权，禁止商业使用**，包括出售或集成到商业产品、收费托管或 SaaS、付费课程与培训、商业咨询，以及用于商业经营的内部部署。教育机构或非营利组织开展的商业活动也不豁免。
+协议允许非商业用途、符合条件的个人使用，并为教育、公共研究、慈善等机构规定了使用许可。**超出协议许可范围的商业化使用须事先取得相关权利人的单独书面授权**。
 
-商业授权事宜可通过 [仓库维护者](https://github.com/markbignews/sociallab/issues) 联系。具体权利与限制以 [LICENSE](LICENSE) 英文正文为准。
+本仓库公开源码，采用含非商业限制的许可证。商业授权事宜可通过 [仓库维护者](https://github.com/markbignews/sociallab/issues) 联系；具体权利、例外与限制以 [LICENSE](LICENSE) 及 [官方协议原文](https://polyformproject.org/licenses/noncommercial/1.0.0) 为准。

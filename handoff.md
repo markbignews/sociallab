@@ -9,7 +9,7 @@
 - 84 项自动测试通过（macOS）。在空目录里只靠环境变量启动、游玩、重启续玩，试过可用。
 - **没有在 Linux 上构建或运行过，没有上过公网。** 下面标“未试”的都是建议写法。
 - GitHub 仓库：[markbignews/sociallab](https://github.com/markbignews/sociallab)，公开仓库，默认分支 `main`；品牌统一为 **YUYU SocialLab**。
-- 许可：[YUYU SocialLab Noncommercial License 1.0](LICENSE)。禁止未经事先书面授权的商业使用，详见 README 与 LICENSE。
+- 许可：[PolyForm Noncommercial License 1.0.0](LICENSE)。协议许可范围之外的商业使用须另行书面授权，详见 README 与 LICENSE。
 
 ## 最快跑起来
 

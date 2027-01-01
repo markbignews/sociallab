@@ -2,7 +2,7 @@
 name = "yuyu-server"
 version = "0.1.0"
 description = "YUYU SocialLab — AI social relationship simulation and reflection platform"
-license-file = "../LICENSE"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/markbignews/sociallab"
 edition = "2021"
 default-run = "yuyu-server"
