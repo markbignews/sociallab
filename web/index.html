@@ -53,6 +53,17 @@ addEventListener('error', e => __errs.push(String(e.message)));
 addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));
 </script>
 <script>
+// 老师发的初始密码，第一次登录要换成自己的
+function askNewPassword(old, role) {
+  $('#f').innerHTML = `<h1>YUYU Social Lab</h1><div class="muted">换一个自己的密码</div><label>新密码（至少 6 位）</label><input id="n1" type="password" autocomplete="new-password"><label>再输一次</label><input id="n2" type="password" autocomplete="new-password"><button class="go" type="submit">确定</button><div id="err"></div>`;
+  $('#n1').focus();
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    if ($('#n1').value !== $('#n2').value) { $('#err').textContent = '两次输入不一样'; return; }
+    const r = await api('/api/password', { old, new: $('#n1').value });
+    if (r.status === 'ok') go(role); else $('#err').textContent = r.message;
+  };
+}
 const go = role => location.href = role === 'teacher' ? '/teacher.html' : '/play.html';
 // 单人模式（默认）：选情景就能玩；课堂模式：学校账号登录
 let tier = localStorage.getItem('yuyu_tier') || 'lite', info = null;
@@ -80,7 +91,7 @@ fetch('/api/solo').then(r => r.ok ? r.json() : null).then(j => {
     renderPick();
   } else {
     $('#f').style.display = '';
-    fetch('/api/me').then(r => r.ok ? r.json() : null).then(me => me && go(me.role));
+    fetch('/api/me').then(r => r.ok ? r.json() : null).then(me => me && !me.must_change && go(me.role));
   }
 });
 $('#f').onsubmit = async e => {
@@ -88,7 +99,7 @@ $('#f').onsubmit = async e => {
   $('#err').textContent = '';
   const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: $('#acc').value, password: $('#pw').value }) });
   const j = await r.json();
-  if (r.ok) go(j.role); else $('#err').textContent = j.message;
+  if (r.ok) { if (j.must_change) askNewPassword($('#pw').value, j.role); else go(j.role); } else $('#err').textContent = j.message;
 };
 </script>
 </body>

@@ -46,6 +46,19 @@
   .alt.on { background:var(--accent); color:#fff; }
   .alt.off { border:1px dashed var(--line); color:var(--muted); }
   .empty { color:var(--muted); padding:40px; }
+  .stu .st.stale { background:#fbe3da; color:var(--warn); }
+  .head { display:flex; align-items:flex-start; gap:12px; } .head .grow { flex:1; }
+  nav .new { width:100%; margin-top:12px; }
+  dialog { border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--ink); padding:22px 26px; width:min(680px, 92vw); max-height:86vh; }
+  dialog::backdrop { background:#2f2a2455; }
+  dialog h3 { margin:20px 0 8px; font-size:15px; } dialog h2 { margin:0 0 6px; }
+  dialog label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  dialog input, dialog select, dialog textarea { width:100%; } dialog textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-height:110px; resize:vertical; }
+  dialog .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  dialog .row { display:flex; gap:8px; margin-top:12px; align-items:center; } dialog .row .grow { flex:1; }
+  dialog table { width:100%; border-collapse:collapse; font-size:14px; } dialog td, dialog th { text-align:left; padding:6px; border-top:1px solid var(--line); } dialog td:last-child { text-align:right; white-space:nowrap; }
+  .pw { font-family:ui-monospace,Menlo,monospace; user-select:all; }
+  .derr { color:var(--warn); font-size:13px; min-height:18px; margin-top:6px; }
   .alerts { border-color:#e7b9a6; background:#fff7f3; }
   .alerts h3 { color:var(--warn); }
   .al { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px dashed #efd3c6; font-size:14px; }
@@ -58,6 +71,7 @@
   <nav id="nav"><h3>我的班级</h3></nav>
   <main id="main"><div class="empty">加载中…</div></main>
 </div>
+<dialog id="dlg"></dialog>
 <script src="common.js"></script>
 <script src="flow.js"></script>
 <script>
@@ -67,7 +81,7 @@ addEventListener('error', e => __errs.push(String(e.message)));
 addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));
 </script>
 <script>
-let classes = [], cur = null, board = null, timer = null;
+let classes = [], cur = null, board = null, timer = null, opts = null;
 const COLORS = { not_started: '#cdbfa9', done: '#6f9a5c' }, UNIT_COLORS = ['#e3a77c', '#d48a59', '#c0703a', '#a95f30', '#8f4f27'];
 
 async function boot() {
@@ -75,27 +89,92 @@ async function boot() {
   if (me.role !== 'teacher') { location.href = '/play.html'; return; }
   $('#who').textContent = me.name;
   classes = await api('/api/teacher/classes');
-  if (!classes.length) { $('#main').innerHTML = '<div class="empty">还没有分配班级。</div>'; return; }
+  opts = await api('/api/teacher/options');
+  if (!classes.length) { renderNav(); $('#main').innerHTML = '<div class="empty">还没有班级。</div>'; return; }
   pick(classes[0].id);
 }
 function renderNav() {
-  $('#nav').innerHTML = '<h3>我的班级</h3>' + classes.map(c => `<a class="${c.id === cur ? 'on' : ''}" data-c="${esc(c.id)}">${esc(c.name)}<small>${esc(c.scenario || '')}</small></a>`).join('');
+  $('#nav').innerHTML = '<h3>我的班级</h3>' + classes.map(c => `<a class="${c.id === cur ? 'on' : ''}" data-c="${esc(c.id)}">${esc(c.name)}<small>${esc(c.scenario || '')}</small></a>`).join('') + '<button class="ghost sm new" id="newc">新建班级</button>';
+  $('#newc').onclick = newClass;
   document.querySelectorAll('#nav a').forEach(a => a.onclick = () => pick(a.dataset.c));
 }
 function pick(id) { cur = id; renderNav(); load(); clearInterval(timer); timer = setInterval(load, 5000); }
-async function load() { board = await api(`/api/teacher/classes/${encodeURIComponent(cur)}`); render(); }
+async function load() {
+  const id = cur, b = await api(`/api/teacher/classes/${encodeURIComponent(id)}`);
+  if (id !== cur) return; // 等的时候换了班级
+  board = b; render();
+}
+
+// ───── 管理班级 ─────
+const TIERS = { lite: 'Lite', standard: 'Standard', pro: 'Pro' };
+const cpath = (p = '') => `/api/teacher/classes/${encodeURIComponent(cur)}${p}`;
+const classFields = c => `<label>班级名称</label><input id="cn" maxlength="30" value="${esc(c.name)}">
+  <div class="two"><div><label>情景</label><select id="cs" ${c.started ? 'disabled' : ''}>${opts.scenarios.map(s => `<option value="${esc(s.id)}" ${s.id === c.scenario_id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></div>
+  <div><label>版本</label><select id="ct" ${c.started ? 'disabled' : ''}>${Object.keys(TIERS).map(t => `<option value="${t}" ${t === c.tier ? 'selected' : ''} ${t === 'standard' && !opts.llm && c.tier !== t ? 'disabled' : ''}>${TIERS[t]}</option>`).join('')}</select></div></div>`;
+const classBody = () => ({ name: $('#cn').value, scenario: $('#cs').value, tier: $('#ct').value });
+const closeDlg = () => $('#dlg').close();
+function newClass() {
+  $('#dlg').innerHTML = `<h2>新建班级</h2>${classFields({ name: '', tier: 'lite' })}<div class="derr" id="de"></div><div class="row"><span class="grow"></span><button class="ghost" onclick="closeDlg()">取消</button><button class="go" id="ok">建立</button></div>`;
+  $('#dlg').showModal();
+  $('#ok').onclick = async () => {
+    const r = await api('/api/teacher/classes', classBody());
+    if (r.status !== 'ok') { $('#de').textContent = r.message; return; }
+    classes = await api('/api/teacher/classes'); pick(r.id); await load(); manage();
+  };
+}
+function manage() {
+  const b = board;
+  $('#dlg').innerHTML = `<div class="row" style="margin:0"><h2 class="grow">管理班级</h2><button class="ghost sm" onclick="closeDlg()">关闭</button></div>${classFields(b.class)}
+    <div class="derr" id="de"></div><div class="row" style="margin-top:0"><span class="grow"></span><button class="ghost" id="save">保存</button></div>
+    <h3>添加学生</h3><textarea id="names" placeholder="每行一个名字"></textarea><div class="row"><span class="grow derr" id="ae"></span><button class="go" id="add">添加</button></div>
+    <div id="made"></div><h3>学生（${b.students.length}）</h3><table>${b.students.map(s => `<tr><td>${esc(s.name)}</td><td class="muted">${esc(s.account)}</td><td>
+      <button class="ghost sm" data-do="password" data-a="${esc(s.account)}">重设密码</button>
+      ${s.state === 'playing' || s.state === 'stale' ? `<button class="ghost sm" data-do="restart" data-a="${esc(s.account)}">重新开始</button>` : ''}
+      ${s.state === 'done' ? '' : `<button class="ghost sm" data-do="remove" data-a="${esc(s.account)}">移出</button>`}</td></tr>`).join('')}</table>`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+  $('#save').onclick = async () => {
+    const r = await api(cpath('/settings'), classBody());
+    if (r.status !== 'ok') { $('#de').textContent = r.message; return; }
+    classes = await api('/api/teacher/classes'); renderNav(); await load(); closeDlg(); toast('已保存');
+  };
+  $('#add').onclick = async () => {
+    $('#add').disabled = true;
+    const r = await api(cpath('/students'), { names: $('#names').value.split('\n') });
+    $('#add').disabled = false;
+    if (r.status !== 'ok') { $('#ae').textContent = r.message; return; }
+    await load(); manage(); showMade(r.students);
+  };
+  document.querySelectorAll('#dlg [data-do]').forEach(btn => btn.onclick = async () => {
+    const s = b.students.find(x => x.account === btn.dataset.a), act = btn.dataset.do;
+    const ask = { password: `重设 ${s.name} 的密码？原来的密码和登录会失效。`, restart: `让 ${s.name} 从头开始？现在这一局不能再接着玩。`, remove: `把 ${s.name} 移出班级？这个账号将不能再进入。` }[act];
+    if (!confirm(ask)) return;
+    const r = await api(cpath(`/students/${encodeURIComponent(s.account)}/${act}`), {});
+    if (r.status !== 'ok') { toast(r.message); return; }
+    await load(); manage();
+    if (act === 'password') showMade([{ ...r, name: s.name }]);
+  });
+}
+function showMade(list) {
+  $('#made').innerHTML = `<h3>初始密码（只显示这一次）</h3><table>${list.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.account)}</td><td class="pw">${esc(s.password)}</td></tr>`).join('')}</table><div class="row"><span class="grow"></span><button class="ghost sm" id="copy">复制</button></div>`;
+  $('#copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(list.map(s => [s.name, s.account, s.password].join('\t')).join('\n')); $('#copy').textContent = '已复制'; }
+    catch { $('#copy').textContent = '复制不了，请手动选中'; }
+  };
+  $('#made').scrollIntoView({ block: 'nearest' });
+}
 
 function render() {
   const b = board, total = b.students.length, units = b.scenario.units;
   const count = st => b.students.filter(st).length;
   const segs = [['未开始', COLORS.not_started, count(s => s.state === 'not_started')]];
   for (let u = 1; u <= units; u++) segs.push([`第 ${u} 节`, UNIT_COLORS[u - 1] || '#c0703a', count(s => s.state === 'playing' && s.unit === u)]);
-  segs.push(['已走完', COLORS.done, b.done]);
-  const stLabel = s => s.state === 'done' ? '已走完' : s.state === 'playing' ? `第 ${s.unit} 节` : '未开始';
+  segs.push(['已走完', COLORS.done, count(s => s.state === 'done')]);
+  if (count(s => s.state === 'stale')) segs.push(['需重新开始', '#b5462f', count(s => s.state === 'stale')]);
+  const stLabel = s => s.state === 'done' ? '已走完' : s.state === 'playing' ? `第 ${s.unit} 节` : s.state === 'stale' ? '需重新开始' : '未开始';
   const L = b.review_layer, notDone = total - b.done;
 
   const CAT = { distress: '可能需要关心', harm: '涉及伤害真实的人', privacy: '写了真实的个人信息' };
-  let h = `<h2>${esc(b.class.name)}</h2><div class="sub">${esc(b.scenario.title)} · ${b.class.tier === 'standard' ? 'Standard' : 'Lite'} · ${units} 节推演 + 1 节复盘课 · ${total} 名学生</div>`;
+  let h = `<div class="head"><h2 class="grow">${esc(b.class.name)}</h2><button class="ghost sm" id="mng">管理班级</button></div><div class="sub">${esc(b.scenario.title)} · ${TIERS[b.class.tier] || 'Lite'} · ${units} 节推演 + 1 节复盘课 · ${total} 名学生</div>`;
   if (b.alerts.length) h += `<div class="panel alerts"><h3>需要关注（${b.alerts.length}）</h3>` +
     b.alerts.map(a => `<div class="al"><b>${esc(a.name)}</b><small>${esc(a.account)}</small><span class="grow">${esc(CAT[a.category] || a.category)}</span><small>${esc(a.at.slice(5, 16))}</small><button class="ghost sm" data-al="${a.id}">已处理</button></div>`).join('') +
     `<div class="note">系统只记录类别和时间，不保存学生写的原话。请按学校的流程线下了解情况。</div></div>`;
@@ -104,7 +183,7 @@ function render() {
         <div class="legend">${segs.map(s => `<span><i style="background:${s[1]}"></i>${s[0]} ${s[2]}</span>`).join('')}</div>
         <div class="students">${b.students.map(s => `<div class="stu"><span class="st ${s.state}">${stLabel(s)}</span>${esc(s.name)}<small>${esc(s.account)}</small></div>`).join('')}</div>
         <div class="note">这里只显示进度。学生在推演里做了什么、说了什么，老师端看不到。</div></div>`;
-  h += `</div></div><div>`;
+  h += `</div><div>`;
   h += `<div class="panel"><h3>复盘课</h3><ul class="steps">${b.layers.map((t, i) => `<li class="${i < L ? 'open' : i === L ? 'next' : ''}"><span class="n">${i + 1}</span>${esc(t)}${i < L ? '<span class="muted" style="margin-left:auto;font-size:12px">已打开</span>' : ''}</li>`).join('')}</ul>`;
   if (L < b.layers.length) h += `<button class="go" id="next" ${b.done ? '' : 'disabled'}>打开第 ${L + 1} 层：${esc(b.layers[L])}</button>`;
   else h += `<div class="note">各层都已打开。</div>`;
@@ -118,6 +197,7 @@ function render() {
       b.survey.questions.map(q => `<div class="sq"><div class="t">${esc(q.text)}</div><table><tr><th></th><th>课前</th><th>课后</th></tr>${q.options.map(o => `<tr><td>${esc(o.text)}</td>${cell(o.pre)}${cell(o.post)}</tr>`).join('')}</table></div>`).join('') + `</div>`;
   }
   $('#main').innerHTML = h;
+  $('#mng').onclick = manage;
   if (b.flow) renderFlow($('#tflow'), b.flow, { mine: false });
   document.querySelectorAll('[data-al]').forEach(btn => btn.onclick = async () => {
     await api(`/api/teacher/classes/${encodeURIComponent(cur)}/alerts/${btn.dataset.al}/done`, {}); load();

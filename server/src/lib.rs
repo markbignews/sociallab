@@ -14,6 +14,7 @@ pub mod expr;
 pub mod flow;
 pub mod gen;
 pub mod llm;
+pub mod manage;
 pub mod mind;
 pub mod musts;
 pub mod pro;

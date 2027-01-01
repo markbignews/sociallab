@@ -1,6 +1,7 @@
 //! 账号与班级管理（学校分配账号，不开放注册）。
 //!
 //!   admin import <名单.csv>        导入或更新账号与班级
+//!   admin teacher <账号> <姓名> <密码>   建一个老师账号（班级和学生由老师在网页上建）
 //!   admin passwd <账号> <新密码>    重设密码
 //!   admin seed-demo                建三个演示班（老师 teacher / teacher；学生 s01—s18 / 1234）
 //!
@@ -27,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
                 }
                 let c: Vec<&str> = line.split(',').map(str::trim).collect();
                 if c.len() < 7 || c[0].is_empty() || c[6].is_empty() {
-                    anyhow::bail!("第 {} 行需要 7 列：账号,姓名,角色,班级ID,班级名称,情景ID,初始密码（第 8 列版本可选：lite / standard）", n + 1);
+                    anyhow::bail!("第 {} 行需要 7 列：账号,姓名,角色,班级ID,班级名称,情景ID,初始密码（第 8 列版本可选：lite / standard / pro）", n + 1);
                 }
                 let role = match c[2] {
                     "teacher" | "老师" => "teacher",
@@ -46,6 +47,7 @@ async fn main() -> anyhow::Result<()> {
                                 review_layer: 0,
                                 tier: match c.get(7).map(|x| x.trim()) {
                                     Some("standard") | Some("Standard") => "standard".into(),
+                                    Some("pro") | Some("Pro") => "pro".into(),
                                     _ => "lite".into(),
                                 },
                             })
@@ -60,10 +62,18 @@ async fn main() -> anyhow::Result<()> {
             }
             println!("已导入：老师 {t} 个，学生 {s} 个。");
         }
+        Some("teacher") => {
+            let (Some(id), Some(name), Some(pw)) = (args.get(1), args.get(2), args.get(3)) else { anyhow::bail!("用法：admin teacher <账号> <姓名> <密码>") };
+            if store.account_with_pw(id).await?.is_some() {
+                anyhow::bail!("账号 {id} 已经有了；改密码用 admin passwd");
+            }
+            store.put_account(&Account { id: id.clone(), name: name.clone(), role: "teacher".into(), class_id: None }, &hash_pw(pw)?).await?;
+            println!("已建立老师账号 {id}。");
+        }
         Some("passwd") => {
             let (Some(id), Some(pw)) = (args.get(1), args.get(2)) else { anyhow::bail!("用法：admin passwd <账号> <新密码>") };
             let Some((a, _)) = store.account_with_pw(id).await? else { anyhow::bail!("没有账号 {id}") };
-            store.put_account(&a, &hash_pw(pw)?).await?;
+            store.set_pw(&a.id, &hash_pw(pw)?, false, None).await?;
             println!("已重设 {id} 的密码。");
         }
         Some("seed-demo") => {
@@ -87,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
             }
             println!("演示班已建立：老师 teacher / teacher；一班（校园活动筹备）s01—s06，二班（毕业旅行的名单，Lite）s07—s12，三班（同一个故事，Standard）s13—s18，密码 1234。");
         }
-        _ => println!("用法：admin import <名单.csv> | admin passwd <账号> <新密码> | admin seed-demo"),
+        _ => println!("用法：admin import <名单.csv> | admin teacher <账号> <姓名> <密码> | admin passwd <账号> <新密码> | admin seed-demo"),
     }
     Ok(())
 }

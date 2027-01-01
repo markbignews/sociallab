@@ -53,9 +53,17 @@ pub fn router(app: App) -> Router {
         .route("/api/play/whatif", get(whatif_options).post(whatif_run));
     // 课堂功能：关闭时这些接口不注册（代码保留）
     let r = if app.classroom {
+        use crate::manage;
         r.route("/api/login", post(login))
+            .route("/api/password", post(change_password))
+            .route("/api/teacher/options", get(manage::options))
+            .route("/api/teacher/classes/{id}/settings", post(manage::update_class))
+            .route("/api/teacher/classes/{id}/students", post(manage::add_students))
+            .route("/api/teacher/classes/{id}/students/{acc}/password", post(manage::reset_password))
+            .route("/api/teacher/classes/{id}/students/{acc}/restart", post(manage::restart_student))
+            .route("/api/teacher/classes/{id}/students/{acc}/remove", post(manage::remove_student))
             .route("/api/play/survey", post(submit_survey))
-            .route("/api/teacher/classes", get(my_classes))
+            .route("/api/teacher/classes", get(my_classes).post(crate::manage::create_class))
             .route("/api/teacher/classes/{id}", get(class_board))
             .route("/api/teacher/classes/{id}/review/next", post(class_next_layer))
             .route("/api/teacher/classes/{id}/alerts/{aid}/done", post(alert_done))
@@ -180,15 +188,15 @@ async fn solo_next_layer(State(app): State<App>, User(a): User) -> Response {
     Json(json!({ "status": "ok", "review_layer": w.review_layer + 1 })).into_response()
 }
 
-fn fail(code: StatusCode, msg: impl Into<String>) -> Response {
+pub(crate) fn fail(code: StatusCode, msg: impl Into<String>) -> Response {
     (code, Json(json!({ "status": "error", "message": msg.into() }))).into_response()
 }
 
-fn internal(e: impl std::fmt::Display) -> Response {
+pub(crate) fn internal(e: impl std::fmt::Display) -> Response {
     fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
-fn rejected(msg: impl ToString) -> Response {
+pub(crate) fn rejected(msg: impl ToString) -> Response {
     Json(json!({ "status": "rejected", "message": msg.to_string() })).into_response()
 }
 
@@ -198,7 +206,10 @@ const COOKIE: &str = "yuyu_token";
 static DUMMY_HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 fn token_of(parts: &Parts) -> Option<String> {
-    let raw = parts.headers.get(header::COOKIE)?.to_str().ok()?;
+    token_in(parts.headers.get(header::COOKIE)?.to_str().ok()?)
+}
+
+fn token_in(raw: &str) -> Option<String> {
     raw.split(';').map(str::trim).find_map(|kv| kv.strip_prefix(&format!("{COOKIE}=")).map(String::from))
 }
 
@@ -239,12 +250,50 @@ async fn login(State(app): State<App>, Json(req): Json<LoginReq>) -> Response {
     let Some((a, _)) = found.filter(|_| ok) else {
         return fail(StatusCode::UNAUTHORIZED, "账号或密码不对");
     };
+    let must_change = match app.store.must_change(&a.id).await {
+        Ok(m) => m,
+        Err(e) => return internal(e),
+    };
     let token = match app.store.new_token(&a.id).await {
         Ok(t) => t,
         Err(e) => return internal(e),
     };
     let cookie = format!("{COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000");
-    ([(header::SET_COOKIE, cookie)], Json(json!({ "status": "ok", "role": a.role, "name": a.name }))).into_response()
+    ([(header::SET_COOKIE, cookie)], Json(json!({ "status": "ok", "role": a.role, "name": a.name, "must_change": must_change }))).into_response()
+}
+
+#[derive(Deserialize)]
+struct PasswordReq {
+    old: String,
+    new: String,
+}
+
+/// 改自己的密码。别处的登录随之失效，当前这个保留。
+async fn change_password(State(app): State<App>, headers: axum::http::HeaderMap, Json(req): Json<PasswordReq>) -> Response {
+    let Some(a) = cookie_account(&app, &headers).await else { return fail(StatusCode::UNAUTHORIZED, "请先登录") };
+    let hash = match app.store.account_with_pw(&a.id).await {
+        Ok(Some((_, h))) => h,
+        Ok(None) => return fail(StatusCode::UNAUTHORIZED, "请先登录"),
+        Err(e) => return internal(e),
+    };
+    if !store::check_pw(&req.old, &hash) {
+        return rejected("原来的密码不对");
+    }
+    if req.new.chars().count() < crate::manage::MIN_PW {
+        return rejected(format!("新密码至少 {} 位", crate::manage::MIN_PW));
+    }
+    if req.new == req.old {
+        return rejected("新密码不能和原来的一样");
+    }
+    let hash = match store::hash_pw(&req.new) {
+        Ok(h) => h,
+        Err(e) => return internal(e),
+    };
+    let token = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()).and_then(token_in);
+    match app.store.set_pw(&a.id, &hash, false, token.as_deref()).await {
+        Ok(()) => Json(json!({ "status": "ok" })).into_response(),
+        Err(e) => internal(e),
+    }
 }
 
 async fn logout(State(app): State<App>, parts: Parts) -> Response {
@@ -260,7 +309,8 @@ async fn me(State(app): State<App>, User(a): User) -> Response {
         Some(c) => app.store.class(c).await.ok().flatten().map(|c| json!({ "id": c.id, "name": c.name, "tier": c.tier })),
         None => None,
     };
-    Json(json!({ "account": a.id, "name": a.name, "role": a.role, "class": class })).into_response()
+    let must_change = app.store.must_change(&a.id).await.unwrap_or(false);
+    Json(json!({ "account": a.id, "name": a.name, "role": a.role, "class": class, "must_change": must_change })).into_response()
 }
 
 // ───────── 学生：自己的会话 ─────────
@@ -290,6 +340,9 @@ async fn my_session(app: &Inner, a: &Account, create: bool) -> Result<String, Re
         return Err(fail(StatusCode::FORBIDDEN, "只有学生账号可以进入推演"));
     }
     let Some(cid) = &a.class_id else { return Err(fail(StatusCode::FORBIDDEN, "这个账号还没有分到班级")) };
+    if app.classroom && app.store.must_change(&a.id).await.map_err(internal)? {
+        return Err(fail(StatusCode::FORBIDDEN, "请先改掉初始密码"));
+    }
     if let Some(id) = app.store.session_of(&a.id, cid).await.map_err(internal)? {
         return Ok(id);
     }
@@ -774,7 +827,7 @@ async fn whatif_run(State(app): State<App>, User(a): User, Json(req): Json<WhatI
 
 // ───────── 老师：自己的班级 ─────────
 
-async fn owned_class(app: &Inner, a: &Account, id: &str) -> Result<Class, Response> {
+pub(crate) async fn owned_class(app: &Inner, a: &Account, id: &str) -> Result<Class, Response> {
     if a.role != "teacher" {
         return Err(fail(StatusCode::FORBIDDEN, "只有老师账号可以查看班级"));
     }
@@ -812,9 +865,15 @@ async fn class_board(State(app): State<App>, User(a): User, Path(id): Path<Strin
         Ok(m) => m,
         Err(e) => return internal(e),
     };
+    let started = match app.store.class_started(&id).await {
+        Ok(s) => s,
+        Err(e) => return internal(e),
+    };
     let students: Vec<Value> = members
         .iter()
         .map(|m| match &m.world {
+            // 情景改过版本，旧的一局接不上了，要老师点“重新开始”
+            Some(w) if m.version.is_some_and(|v| v != sc.version) => json!({ "account": m.account, "name": m.name, "state": "stale", "unit": w.unit }),
             None => json!({ "account": m.account, "name": m.name, "state": "not_started" }),
             Some(w) if w.chapter_done => json!({ "account": m.account, "name": m.name, "state": "done", "unit": w.unit }),
             Some(w) => json!({ "account": m.account, "name": m.name, "state": "playing", "unit": w.unit }),
@@ -863,7 +922,7 @@ async fn class_board(State(app): State<App>, User(a): User, Path(id): Path<Strin
         });
     }
     Json(json!({
-        "class": { "id": class.id, "name": class.name, "tier": class.tier },
+        "class": { "id": class.id, "name": class.name, "tier": class.tier, "scenario_id": class.scenario_id, "started": started },
         "survey": survey,
         "alerts": alerts,
         "scenario": { "title": sc.title, "units": sc.units },

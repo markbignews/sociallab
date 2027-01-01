@@ -246,6 +246,7 @@ function show(id) {
 let solo = false;
 async function boot() {
   me = await api('/api/me');
+  if (me.must_change) { location.href = '/'; return; }
   if (me.role === 'teacher') { location.href = '/teacher.html'; return; }
   solo = (await fetch('/api/solo')).ok;
   if (solo) {

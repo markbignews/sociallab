@@ -68,6 +68,8 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE sessions ADD COLUMN class_id TEXT",
     // 版本：lite（规则为主，每节课生成一次）/ standard（导演模型现写台词）
     "ALTER TABLE classes ADD COLUMN tier TEXT NOT NULL DEFAULT 'lite'",
+    // 初始密码由老师发，第一次登录必须改
+    "ALTER TABLE accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0",
 ];
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -95,6 +97,8 @@ pub struct Member {
     pub account: String,
     pub name: String,
     pub world: Option<World>,
+    /// 会话绑定的情景版本
+    pub version: Option<u32>,
 }
 
 pub struct Store {
@@ -324,7 +328,8 @@ impl Store {
         let rows = sqlx::query(
             "SELECT a.id, a.name,
                (SELECT sn.state FROM sessions s JOIN snapshots sn ON sn.session_id = s.id
-                 WHERE s.account = a.id AND s.class_id = a.class_id ORDER BY s.created_at DESC, sn.seq DESC LIMIT 1)
+                 WHERE s.account = a.id AND s.class_id = a.class_id ORDER BY s.created_at DESC, sn.seq DESC LIMIT 1),
+               (SELECT s.scenario_version FROM sessions s WHERE s.account = a.id AND s.class_id = a.class_id ORDER BY s.created_at DESC LIMIT 1)
              FROM accounts a WHERE a.class_id = ? AND a.role = 'student' ORDER BY a.id",
         )
         .bind(class_id)
@@ -333,9 +338,85 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let state: Option<String> = r.get(2);
-                Ok(Member { account: r.get(0), name: r.get(1), world: state.map(|s| serde_json::from_str(&s)).transpose()? })
+                Ok(Member { account: r.get(0), name: r.get(1), world: state.map(|s| serde_json::from_str(&s)).transpose()?, version: r.get::<Option<i64>, _>(3).map(|v| v as u32) })
             })
             .collect()
+    }
+}
+
+// ───── 老师管理班级 ─────
+
+/// 重新开始后，旧的一局留在库里，只是不再算这个班的。
+const RETIRED: &str = "#old";
+
+impl Store {
+    /// 班里有没有人开始过（包括后来重新开始的）。
+    pub async fn class_started(&self, id: &str) -> anyhow::Result<bool> {
+        let r = sqlx::query("SELECT 1 FROM sessions WHERE class_id = ? OR class_id = ? LIMIT 1")
+            .bind(id)
+            .bind(format!("{id}{RETIRED}"))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(r.is_some())
+    }
+
+    /// 加一批学生（姓名, 密码哈希），账号是班级代码加序号；返回账号，顺序相同。要么全加上，要么都不加。
+    pub async fn add_students(&self, class_id: &str, rows: &[(String, String)]) -> anyhow::Result<Vec<String>> {
+        let mut tx = self.pool.begin().await?;
+        let (mut n, mut out) = (0, vec![]);
+        for (name, hash) in rows {
+            loop {
+                n += 1;
+                let id = format!("{class_id}{n:02}");
+                // 移出的学生还占着原来的序号，跳过
+                let r = sqlx::query("INSERT OR IGNORE INTO accounts (id, name, role, class_id, pw, must_change) VALUES (?, ?, 'student', ?, ?, 1)")
+                    .bind(&id)
+                    .bind(name)
+                    .bind(class_id)
+                    .bind(hash)
+                    .execute(&mut *tx)
+                    .await?;
+                if r.rows_affected() > 0 {
+                    out.push(id);
+                    break;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(out)
+    }
+
+    pub async fn must_change(&self, account: &str) -> anyhow::Result<bool> {
+        let r = sqlx::query("SELECT must_change FROM accounts WHERE id = ?").bind(account).fetch_optional(&self.pool).await?;
+        Ok(r.is_some_and(|r| r.get::<i64, _>(0) != 0))
+    }
+
+    /// 换密码，同时让这个账号在别处的登录失效（keep 是要保留的令牌）。
+    pub async fn set_pw(&self, account: &str, hash: &str, must_change: bool, keep: Option<&str>) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE accounts SET pw = ?, must_change = ? WHERE id = ?").bind(hash).bind(must_change as i64).bind(account).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM tokens WHERE account = ? AND token <> ?").bind(account).bind(keep.unwrap_or("")).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn retire_session(&self, account: &str, class_id: &str) -> anyhow::Result<bool> {
+        let r = sqlx::query("UPDATE sessions SET class_id = ? WHERE account = ? AND class_id = ?")
+            .bind(format!("{class_id}{RETIRED}"))
+            .bind(account)
+            .bind(class_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(r.rows_affected() > 0)
+    }
+
+    /// 移出班级：账号和记录留着，但不能再进入。
+    pub async fn leave_class(&self, account: &str) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE accounts SET class_id = NULL WHERE id = ?").bind(account).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM tokens WHERE account = ?").bind(account).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
     }
 }
 

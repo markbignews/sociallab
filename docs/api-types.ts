@@ -441,6 +441,7 @@ export interface Me {
   name: string;
   role: "student" | "teacher";
   class: { id: string; name: string; tier: Tier } | null;
+  must_change: boolean;
 }
 
 // ───────── 课堂模式（YUYU_CLASSROOM=1 时才有） ─────────
@@ -454,7 +455,31 @@ export interface LoginResp {
   status: "ok";
   role: "student" | "teacher";
   name: string;
+  /** 还在用初始密码：先 POST /api/password，否则进不了推演。 */
+  must_change: boolean;
 }
+
+/** POST /api/password → {status:"ok"} | Rejected */
+export interface PasswordReq {
+  old: string;
+  new: string;
+}
+
+/** GET /api/teacher/options */
+export interface ClassOptions {
+  scenarios: { id: string; title: string }[];
+  llm: boolean;
+}
+
+/** POST /api/teacher/classes 与 …/{id}/settings */
+export interface ClassReq {
+  name: string;
+  scenario: string;
+  tier: Tier;
+}
+
+/** POST /api/teacher/classes/{id}/students，体 {names: string[]} */
+export type AddStudentsResp = { status: "ok"; students: { account: string; name: string; password: string }[] } | Rejected;
 
 /** POST /api/play/survey */
 export interface SurveyReq {
@@ -468,7 +493,8 @@ export type TeacherClasses = { id: string; name: string; scenario: string | null
 
 /** GET /api/teacher/classes/{id} */
 export interface ClassBoard {
-  class: { id: string; name: string; tier: Tier };
+  /** started：有人开始过，不能再换情景和版本。 */
+  class: { id: string; name: string; tier: Tier; scenario_id: string; started: boolean };
   /** 每个选项的百分比；答题人数不到 min_group 时为 null。情景没有题时整项为 null。 */
   survey: {
     pre_n: number;
@@ -483,7 +509,7 @@ export interface ClassBoard {
   min_group: number;
   /** 走完全章的人数。 */
   done: number;
-  students: { account: string; name: string; state: "not_started" | "playing" | "done"; unit?: number }[];
+  students: { account: string; name: string; state: "not_started" | "playing" | "done" | "stale"; unit?: number }[];
   /** 走完的人数达到 min_group 才有：只标出现过哪些局面，不给比例。 */
   paths: {
     nodes: { purpose: string; landings: { label: string; taken: boolean }[] }[];
