@@ -58,6 +58,9 @@ pub struct Llm {
     pub model: String,
     /// 附加的请求参数（YUYU_LLM_EXTRA，一个 json 对象），例如关掉思考模式。
     extra: Value,
+    /// 导演和人物是否接成连续对话。总输入会变多，缓存价低于原价约四分之一时才划算：
+    /// DeepSeek 默认开，其他供应商默认关；YUYU_LLM_CHAT=1 或 0 可以改。
+    pub chat: bool,
     http: reqwest::Client,
 }
 
@@ -93,9 +96,11 @@ impl Llm {
             std::env::var(k).ok().filter(|v| !v.trim().is_empty()).or_else(|| file.lines().find_map(|l| l.trim().strip_prefix(k)?.trim_start().strip_prefix('=').map(|v| v.trim().trim_matches('"').to_string())).filter(|v| !v.is_empty()))
         };
         let key = get("YUYU_LLM_KEY")?;
+        let base = get("YUYU_LLM_BASE").unwrap_or_else(|| "https://api.deepseek.com".into());
         Some(Self {
             key,
-            base: get("YUYU_LLM_BASE").unwrap_or_else(|| "https://api.deepseek.com".into()),
+            chat: get("YUYU_LLM_CHAT").map_or(base.contains("deepseek"), |v| v == "1"),
+            base,
             model: get("YUYU_LLM_MODEL").unwrap_or_else(|| "deepseek-chat".into()),
             extra: get("YUYU_LLM_EXTRA").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null),
             http: reqwest::Client::builder().timeout(Duration::from_secs(45)).build().ok()?,
@@ -111,6 +116,14 @@ impl Llm {
     pub async fn json_retry(&self, system: &str, user: &str, max_tokens: u32, timeout: Duration) -> anyhow::Result<Value> {
         match self.json(system, user, max_tokens, timeout).await {
             Err(e) if e.downcast_ref::<serde_json::Error>().is_some() => self.json(system, user, max_tokens, timeout).await,
+            r => r,
+        }
+    }
+
+    /// 多轮对话版的 json_retry。
+    pub async fn chat_retry(&self, system: &str, messages: &[Value], max_tokens: u32, timeout: Duration) -> anyhow::Result<Value> {
+        match self.chat_json(system, messages, max_tokens, timeout).await {
+            Err(e) if e.downcast_ref::<serde_json::Error>().is_some() => self.chat_json(system, messages, max_tokens, timeout).await,
             r => r,
         }
     }

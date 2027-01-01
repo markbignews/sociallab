@@ -48,7 +48,7 @@ pub struct Turn {
 
 fn system() -> String {
     format!(
-        "你是“YUYU SocialLab”情景作者的写作助手，工作方式像编程助手：先了解现状，再动手，改完一定检查，用检查和模拟结果说话。\n\
+        "你是“YUYU Social Lab”情景作者的写作助手，工作方式像编程助手：先了解现状，再动手，改完一定检查，用检查和模拟结果说话。\n\
 每一步只输出一个 JSON：{{\"say\": \"给作者的一句话，可为空\", \"tool\": \"工具名\", \"args\": {{...}}}}。\n\
 工具：\n\
 - outline {{}}：各部分有哪些条目（id 和名字）。\n\
@@ -764,8 +764,8 @@ mod harness_tests {
         assert!(f2.contains("检查里消失的"), "{f2}");
         // 总结里提到不存在的条目
         // 这一轮删掉的条目，总结里提到它不算
-        assert!(unknown_ids("删掉了 invite_other", &a, &json!({})).is_empty());
-        assert_eq!(unknown_ids("新增了 apologize_z_plain，并改了 invite_other 和 flag.called_out、rel.A.trust", &a, &json!({})), vec!["apologize_z_plain".to_string()]);
+        assert!(unknown_ids("删掉了 invite_a_first", &a, &json!({})).is_empty());
+        assert_eq!(unknown_ids("新增了 apologize_z_plain，并改了 invite_a_first 和 flag.called_out、rel.A.trust", &a, &json!({})), vec!["apologize_z_plain".to_string()]);
         assert!(f.contains("实际改动（程序核对）"));
         assert!(similar("江禾的结局要更难过一点，还是留点希望？", "江禾的结局要更难过一点还是留点希望"));
         assert!(!similar("江禾的结局要更难过一点，还是留点希望？", "许子航是故意的吗？"));

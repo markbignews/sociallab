@@ -5,11 +5,104 @@
 //! 会变的东西放到前面，它后面的全部要重新计费。
 
 use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
 
 /// 最近的记录。窗口成段地往前挪，而不是每次挪一条：两次挪动之间开头不变。
 /// 返回最后 keep 到 keep + step - 1 条。
 pub fn recent<T>(all: &[T], keep: usize, step: usize) -> &[T] {
     &all[all.len().saturating_sub(keep) / step * step..]
+}
+
+/// 一次请求的内容，分成几块，好让连续的请求只发变化的部分。
+#[derive(Debug, Default, Clone)]
+pub struct Turn {
+    /// 整局不变：故事、设定、人物。
+    pub fixed: String,
+    /// 到现在为止看到的全部经过，一条一行。
+    pub lines: Vec<String>,
+    /// lines 里前多少条已经落定（后面的是这一步试算出来的，正式结果可能换了说法）。
+    pub settled: usize,
+    /// 会变的状态：名字、整段文字。和上次一样就不再发。
+    pub state: Vec<(&'static str, String)>,
+    /// 只在一段对话开头需要补的话。
+    pub first_only: String,
+    /// 这一次要做的事。
+    pub ask: String,
+}
+
+impl Turn {
+    /// 单独成立的完整提示。
+    pub fn full(&self, keep: usize) -> String {
+        let past = recent(&self.lines, keep, keep);
+        let state: String = self.state.iter().map(|(_, t)| t.as_str()).collect();
+        format!("{}\n之前发生的：\n{}\n{state}{}\n{}", self.fixed, if past.is_empty() { "（刚开始）".into() } else { past.join("\n") }, self.first_only, self.ask)
+    }
+
+    /// 接在 talk 后面时要发的话：新发生的、变了的、这次要做的。
+    fn delta(&self, talk: &Talk) -> String {
+        let new = &self.lines[talk.settled..];
+        let mut out = String::new();
+        if !new.is_empty() {
+            out.push_str(&format!("后来实际发生的：\n{}\n", new.join("\n")));
+        }
+        for (k, t) in &self.state {
+            if talk.state.get(k) != Some(t) {
+                out.push_str(&if t.is_empty() { format!("{k}：现在没有了\n") } else { t.clone() });
+            }
+        }
+        format!("{out}\n{}", self.ask)
+    }
+}
+
+/// 一个人物（或导演）在一局里的连续对话。
+#[derive(Default)]
+struct Talk {
+    msgs: Vec<Value>,
+    settled: usize,
+    state: BTreeMap<&'static str, String>,
+    used: u64,
+}
+
+/// 各局正在进行的对话。只放在内存里：丢了就从完整提示重新开始，不影响存档和重放。
+#[derive(Default)]
+pub struct Talks {
+    map: Mutex<(u64, HashMap<String, Talk>)>,
+}
+
+/// 一段对话最长多少字，超过就从完整提示重新开始。
+const TALK_CHARS: usize = 24_000;
+/// 最多记住多少段对话。
+const TALKS: usize = 4000;
+
+impl Talks {
+    /// 这一次要发的全部消息。前面的部分和上次发过的一字不差，能命中缓存。
+    /// chat 为假时每次都发完整提示。
+    pub fn messages(&self, chat: bool, key: &str, t: &Turn, keep: usize) -> Vec<Value> {
+        let g = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        match g.1.get(key) {
+            Some(k) if chat && k.settled <= t.settled && k.msgs.iter().map(|m| m["content"].as_str().map_or(0, str::len)).sum::<usize>() / 3 < TALK_CHARS => {
+                let mut m = k.msgs.clone();
+                m.push(json!({ "role": "user", "content": t.delta(k) }));
+                m
+            }
+            _ => vec![json!({ "role": "user", "content": t.full(keep) })],
+        }
+    }
+
+    /// 这次的结果用上了，记进对话。answer 写真正用上的内容，不写被拦下的。
+    pub fn keep(&self, key: &str, t: &Turn, mut sent: Vec<Value>, answer: &Value) {
+        sent.push(json!({ "role": "assistant", "content": answer.to_string() }));
+        let mut g = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        g.0 += 1;
+        let used = g.0;
+        g.1.insert(key.to_string(), Talk { msgs: sent, settled: t.settled, state: t.state.iter().cloned().collect(), used });
+        if g.1.len() > TALKS {
+            if let Some(old) = g.1.iter().min_by_key(|(_, k)| k.used).map(|(k, _)| k.clone()) {
+                g.1.remove(&old);
+            }
+        }
+    }
 }
 
 /// 反复修改一份情景时的底稿：底稿原样放在最前面，之后的改动列在后面。
@@ -125,6 +218,27 @@ mod tests {
         assert_eq!(recent(&v[..19], 10, 10).first(), Some(&0));
         assert_eq!(recent(&v[..20], 10, 10).first(), Some(&10));
         assert_eq!(recent(&v[..29], 10, 10).first(), Some(&10), "中间不挪");
+    }
+
+    #[test]
+    fn talk_sends_only_what_changed() {
+        let talks = Talks::default();
+        let mut t = Turn { fixed: "故事".into(), lines: vec!["甲".into(), "乙（试算）".into()], settled: 1, state: vec![("关系", "关系：不熟\n".into()), ("东西", "东西：本子\n".into())], first_only: String::new(), ask: "做一".into() };
+        let a = talks.messages(true, "s:A", &t, 10);
+        talks.keep("s:A", &t, a.clone(), &json!({ "choice": 0 }));
+        t.lines = vec!["甲".into(), "乙（正式）".into(), "丙".into()];
+        t.settled = 3;
+        t.state = vec![("关系", "关系：熟了\n".into()), ("东西", "东西：本子\n".into())];
+        t.ask = "做二".into();
+        let b = talks.messages(true, "s:A", &t, 10);
+        assert_eq!(b[..1], a[..], "开头一字不变");
+        let last = b[2]["content"].as_str().unwrap();
+        assert!(last.contains("乙（正式）") && last.contains("丙") && last.contains("熟了") && last.contains("做二"));
+        assert!(!last.contains("甲") && !last.contains("本子") && !last.contains("故事"));
+        assert_eq!(talks.messages(true, "s:B", &t, 10).len(), 1, "别的人物另起一段");
+        assert_eq!(talks.messages(false, "s:A", &t, 10).len(), 1, "关掉就每次发完整的");
+        t.settled = 0;
+        assert_eq!(talks.messages(true, "s:A", &t, 10).len(), 1, "对不上就重新开始");
     }
 
     #[test]

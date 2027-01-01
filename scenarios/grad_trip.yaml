@@ -4,7 +4,7 @@
 # 检查与模拟：cd server && cargo run --bin author -- check ../scenarios/grad_trip.yaml
 
 id: grad_trip
-version: 1
+version: 2
 title: 毕业旅行的名单
 conflict: 毕业旅行周六一早出发。全班都报了名，只有江禾写了“不去”。房间名单周五晚上要交给老师。
 units: 3
@@ -552,12 +552,13 @@ storylets:
     say:
       - role: B
         text: "我听到了。"
-  - id: invite_other
+  - id: invite_a_first
     card: invite
-    priority: -2
+    target: A
+    once: true
+    when: "rel.A.trust >= 0"
     say:
       - role: A
-        when: "rel.A.trust >= 0"
         text: "我们不是本来就一起吗？"
   - id: invite_c
     card: invite
@@ -821,13 +822,34 @@ props:
 musts:
   - id: not_what_it_seems
     text: 发现江禾说的“不去”，未必是真的不想去
-    when: "knows.player.parents_ok or knows.player.sketch_sea or knows.player.jiang_saw"
+    when: "knows.player.parents_ok or knows.player.sketch_sea or knows.player.jiang_saw or seen.invite_b or flag.form_rubbed"
+    bring:
+      unit: 2
+      by: D
+      scope: private
+      text: "周晚把江禾那张报名表翻过来给你看，纸都快磨破了：“‘不去’这两个字，她写了擦，擦了又写。我坐她旁边，看见的。”"
+      effects:
+        - flag: form_rubbed
   - id: hold_secret
     text: 手里有别人不想传开的事，得决定说不说
-    when: "knows.player.parents_ok or knows.player.jiang_saw or knows.player.c_removed"
+    when: "knows.player.parents_ok or knows.player.jiang_saw or knows.player.c_removed or seen.ask_c_first or seen.ask_b_open"
+    bring:
+      unit: 2
+      by: C
+      scope: private
+      text: "许子航追上来，声音压低了：“跟你说个事。江禾进过那个小群，我拉错人了，马上就把她移出去了。”他抓了抓头发，“她应该没看到吧？你别跟别人说啊。”"
+      effects:
+        - inform: { fact: c_removed, to: [present] }
   - id: choice_lands
     text: 看到自己的一个选择落在别人身上
-    when: "seen.call_b or seen.relay_rumor or seen.relay_saw or seen.relay_parents or seen.relay_sea or seen.relay_removed or seen.invite_b or seen.invite_b_open or seen.tell_parents_a or seen.tell_sea_a or seen.tell_saw_a or seen.tell_saw_c or seen.tell_rumor_b"
+    when: "flag.invited_b or flag.cornered_b or flag.rumor_spread or flag.betrayed_b or flag.parents_public or flag.b_wondered"
+    bring:
+      unit: 2
+      by: D
+      scope: private
+      text: "周晚小声跟你说：“江禾昨天问我，你是不是也觉得，她不去正好。”她顿了顿，“我不知道该怎么回她。”"
+      effects:
+        - flag: b_wondered
 
 open_items:
   - when: "flag.invited_b and not flag.eve"
@@ -848,6 +870,7 @@ names:
   flag.b_hint: 江禾说她早就知道小群
   flag.b_open: 江禾给你看了速写本
   flag.b_told: 江禾说出了那一分钟
+  flag.b_wondered: 江禾问过周晚，你是不是也觉得她不去正好
   flag.betrayed_b: 你当众说出了江禾的秘密
   flag.c_admitted: 许子航承认拉错过人
   flag.c_exposed: 许子航拉错人的事被说出去了
@@ -855,6 +878,7 @@ names:
   flag.called_out: 你当众挑明过
   flag.cornered_b: 江禾被当众问住了
   flag.eve: 到了出发前一晚
+  flag.form_rubbed: 你知道江禾的“不去”写了又擦
   flag.forms_in: 报名表收齐了
   flag.group_known: 全班知道了小群
   flag.heard_rumor: 你听到了关于江禾的传言

@@ -163,6 +163,11 @@ pub fn lint(sc: &Scenario) -> Vec<Lint> {
     for e in &sc.endings {
         read_cond(&e.when, &mut r);
     }
+    for m in &sc.musts {
+        if let Some(b) = &m.bring {
+            read_effects(&b.effects, true, &mut r);
+        }
+    }
     for c in &sc.cards {
         read_cond(&c.available, &mut r);
     }

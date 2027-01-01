@@ -40,6 +40,7 @@ async fn main() -> anyhow::Result<()> {
         scenarios,
         lock: Mutex::new(()),
         llm: llm::Llm::from_env().map(Arc::new),
+        talks: Default::default(),
         min_group: std::env::var("YUYU_MIN_GROUP").ok().and_then(|x| x.parse().ok()).unwrap_or(5),
         classroom: std::env::var("YUYU_CLASSROOM").is_ok_and(|v| v == "1"),
     });
@@ -50,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
     let classroom = app.classroom;
     let router = api::router(app).fallback_service(ServeDir::new(web_dir));
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    println!("YUYU SocialLab 已启动：http://{addr}（{}）", if classroom { "课堂模式：学校账号登录" } else { "单人模式：打开页面选情景就能玩；课堂功能已关闭，设 YUYU_CLASSROOM=1 打开" });
+    println!("YUYU Social Lab 已启动：http://{addr}（{}）", if classroom { "课堂模式：学校账号登录" } else { "单人模式：打开页面选情景就能玩；课堂功能已关闭，设 YUYU_CLASSROOM=1 打开" });
     axum::serve(listener, router).await?;
     Ok(())
 }

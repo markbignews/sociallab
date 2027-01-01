@@ -1,14 +1,14 @@
-# YUYU SocialLab 部署交接
+# YUYU Social Lab 部署交接
 
 写于 2027-01-01。给接手部署的人或智能体（Codex 等）。先读这一份，细节再查 `README.md` 与 `docs/开发指南.md`。
 
 ## 现在是什么状态
 
 - 学生端后端 + 一个基本网页前端：能完整玩 Lite / Standard / Pro 三档，能复盘。匿名进入，不用账号。
-- 作者工具（本机网页、命令行、MCP）：能写、检查、模拟、一键生成三个版本。
-- 84 项自动测试通过（macOS）。在空目录里只靠环境变量启动、游玩、重启续玩，试过可用。
+- YUYU Social Studio（作者工具：本机网页、命令行、MCP）：能写、检查、模拟、一键生成三个版本。
+- 87 项自动测试通过（macOS）。在空目录里只靠环境变量启动、游玩、重启续玩，试过可用。
 - **没有在 Linux 上构建或运行过，没有上过公网。** 下面标“未试”的都是建议写法。
-- GitHub 仓库：[markbignews/sociallab](https://github.com/markbignews/sociallab)，公开仓库，默认分支 `main`；品牌统一为 **YUYU SocialLab**。
+- GitHub 仓库：[markbignews/sociallab](https://github.com/markbignews/sociallab)，公开仓库，默认分支 `main`；品牌统一为 **YUYU Social Lab**。
 - 许可：[PolyForm Noncommercial License 1.0.0](LICENSE)。协议许可范围之外的商业使用须另行书面授权，详见 README 与 LICENSE。
 
 ## 最快跑起来
@@ -51,6 +51,7 @@ export YUYU_LLM_MODEL=模型名
 | `YUYU_DB` | sqlite:yuyu.db | SQLite 文件，自动创建 |
 | `YUYU_LLM_KEY` / `_BASE` / `_MODEL` | 无 / DeepSeek / deepseek-chat | 模型 |
 | `YUYU_LLM_EXTRA` | 无 | 附加请求参数（json 对象） |
+| `YUYU_LLM_CHAT` | DeepSeek 开，其他关 | 导演和人物接成连续对话。总输入变多、按原价计的变少，缓存价低于原价约四分之一时才划算 |
 | `YUYU_DEBUG` | 无 | 打印每次模型调用的用量等调试信息 |
 | `YUYU_CLASSROOM` | 无 | `1` 打开课堂管理。**演示阶段保持关闭，代码别删** |
 | `YUYU_MIN_GROUP` | 5 | 课堂统计最少人数 |
@@ -112,11 +113,11 @@ curl -s -b $J -H "$H" -d '{"request_id":"t1","card":"ask_private","target":"A"}'
 
 | | 调用 | 输入 | 命中缓存 | 输出 |
 |---|---|---|---|---|
-| Standard 一局 | 21 次 | 2.6 万 | 57% | 0.2 万 |
-| Pro 一局 | 58 次 | 7.0 万 | 59% | 0.35 万 |
+| Standard 一局 | 21 次 | 6.9 万 | 89% | 0.19 万 |
+| Pro 一局 | 48 次 | 10.9 万 | 85% | 0.28 万 |
 | 生成一份 Pro 初稿（3 份平均） | 24 次 | 9.8 万 | 66% | 1.8 万 |
 
-按 2027-01-01 `deepseek-flash` 的价格（每百万词元：未命中 $0.15、命中 $0.003、输出 $0.6，工作日高峰翻倍），Pro 一局约 $0.007，高峰约 $0.013。价格和模型名以官方页面为准：https://api-docs.deepseek.com/quick_start/pricing
+按 2027-01-01 `deepseek-flash` 的价格（每百万词元：未命中 $0.15、命中 $0.003、输出 $0.6，工作日高峰翻倍），Pro 一局约 $0.0045，高峰约 $0.009。价格和模型名以官方页面为准：https://api-docs.deepseek.com/quick_start/pricing
 
 ## 不能破坏的规矩
 

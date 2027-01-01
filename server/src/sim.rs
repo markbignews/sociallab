@@ -100,6 +100,57 @@ fn explore(sc: &Scenario, w: &World, cs: &mut [(ActionReq, f64)], fired: &[Strin
     }
 }
 
+/// 一心要找某条素材的玩家：优先做能铺路的行动（倒推得出的前置素材），看走不走得到。返回第几次走到。
+pub fn seek(sc: &Scenario, goal: &str, tries: usize) -> Option<usize> {
+    // 从目标倒推：条件里用到的、要拖着说的信息，各由哪些素材带来
+    let mut need = vec![goal.to_string()];
+    let mut i = 0;
+    while i < need.len() {
+        let Some(st) = sc.storylets.iter().find(|s| s.id == need[i]) else { break };
+        let fact = st.target.as_ref().filter(|t| sc.fact(t).is_some()).map(|f| format!("knows.player.{f}"));
+        let gate = sc.cards.iter().find(|c| c.id == st.card).and_then(|c| c.available.clone());
+        for c in [st.when.clone(), fact, gate].into_iter().flatten() {
+            for p in crate::musts::providers(sc, &c) {
+                if !need.contains(&p.id) {
+                    need.push(p.id.clone());
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut rng = Rng::new(20270101);
+    for n in 1..=tries {
+        let (mut w, _) = engine::new_world(sc);
+        let mut fired: Vec<String> = Vec::new();
+        while !w.chapter_done {
+            let mut cs = candidates(sc, &w, Style::Random);
+            for (req, wt) in cs.iter_mut() {
+                let mut trial = w.clone();
+                let Ok(ev) = engine::apply_action(sc, &mut trial, req) else { continue };
+                let ids: Vec<&String> = ev.iter().filter_map(|e| e.storylet.as_ref()).collect();
+                if ids.iter().any(|id| *id == goal) {
+                    return Some(n);
+                }
+                if ids.iter().any(|id| need.contains(id) && !fired.contains(id)) {
+                    *wt *= 20.0;
+                }
+            }
+            match pick(&mut rng, cs) {
+                Some(req) => match engine::apply_action(sc, &mut w, &req) {
+                    Ok(ev) => fired.extend(ev.into_iter().filter_map(|e| e.storylet)),
+                    Err(_) => break,
+                },
+                None => {
+                    if engine::finish_unit(sc, &mut w).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn pick(rng: &mut Rng, cs: Vec<(ActionReq, f64)>) -> Option<ActionReq> {
     let total: f64 = cs.iter().map(|c| c.1).sum();
     if total <= 0.0 {
@@ -303,7 +354,9 @@ pub fn findings(sc: &Scenario, s: &Summary) -> Vec<Finding> {
         for (style, m) in &s.by_style {
             let k = m.get(&e.id).copied().unwrap_or(0);
             let total: usize = m.values().sum();
-            if pct(k, total) >= 85.0 {
+            // 扣掉两倍抽样误差再比，免得刚好在线上的时报时不报
+            let p = pct(k, total);
+            if p - 200.0 * (p / 100.0 * (1.0 - p / 100.0) / total.max(1) as f64).sqrt() >= 85.0 {
                 out.push(Finding {
                     warn: true,
                     msg: format!("{}玩家有 {:.0}% 走到“{}”：这种玩法几乎只有一个结局", style.name(), pct(k, total), e.label),
@@ -338,7 +391,11 @@ pub fn findings(sc: &Scenario, s: &Summary) -> Vec<Finding> {
     }
     for st in &sc.storylets {
         if !s.storylets.contains_key(&st.id) {
-            out.push(Finding { warn: true, msg: format!("事件素材 {} 在 {} 局里一次都没出现", st.id, s.runs) });
+            let at = seek(sc, &st.id, 300);
+            out.push(match at {
+                Some(n) => Finding { warn: false, msg: format!("事件素材 {} 藏得很深：{} 局里没人碰到，一心要找它的玩家走得到（第 {n} 次试到）", st.id, s.runs) },
+                None => Finding { warn: true, msg: format!("事件素材 {} 在 {} 局里一次都没出现", st.id, s.runs) },
+            });
         } else if pct(s.storylets[&st.id], s.runs) < 1.0 {
             out.push(Finding {
                 warn: false,
@@ -409,5 +466,21 @@ mod tests {
         assert_eq!(a.runs, 250);
         assert_eq!(a.endings, b.endings, "同一个种子结果相同");
         assert_eq!(a.endings.values().sum::<usize>(), 250);
+    }
+
+    #[test]
+    fn deep_but_reachable_is_not_dead() {
+        let mut sc = load_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scenarios/grad_trip.yaml")).unwrap();
+        assert!(seek(&sc, "tell_saw_c", 300).is_some(), "要先让江禾说出那一分钟，再告诉许子航");
+        sc.storylets.iter_mut().find(|s| s.id == "ask_b_truth").unwrap().when = Some("flag.never_set".into());
+        assert!(seek(&sc, "tell_saw_c", 50).is_none());
+    }
+
+    #[test]
+    fn grad_trip_has_nothing_left_to_handle() {
+        let sc = load_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scenarios/grad_trip.yaml")).unwrap();
+        let bad: Vec<String> = crate::musts::findings(&sc, &simulate(&sc, 200, 7));
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(crate::author::lint(&sc).iter().all(|l| l.level != crate::author::Level::Warn));
     }
 }

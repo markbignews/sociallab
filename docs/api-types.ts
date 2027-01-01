@@ -1,4 +1,4 @@
-// YUYU SocialLab 学生端接口的类型定义。
+// YUYU Social Lab 学生端接口的类型定义。
 // 与 server/src/api.rs、engine.rs、whatif.rs、pro.rs、flow.rs 的实际返回一致；说明见 docs/接口说明.md。
 // 约定：字段为 null 表示“没有”；可选字段（?:）在不适用时整项不出现。
 

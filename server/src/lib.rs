@@ -1,4 +1,4 @@
-//! YUYU SocialLab 共用框架：服务端与作者工具共用同一套引擎。
+//! YUYU Social Lab 共用框架：服务端与作者工具共用同一套引擎。
 
 pub mod agent;
 pub mod api;

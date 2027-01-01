@@ -26,6 +26,8 @@ pub struct Inner {
     pub lock: Mutex<()>,
     /// 模型；没有配置密钥时为 None：自由输入关闭，单元生成用作者预写内容。
     pub llm: Option<Arc<Llm>>,
+    /// 导演和人物各自的连续对话，只为省钱，丢了不影响存档。
+    pub talks: crate::ctx::Talks,
     /// 全班推演图的最小人数：走完全章的人数不到这个数时不显示。
     pub min_group: usize,
     /// 课堂功能（学校账号登录、班级、老师端、安全提醒看板、课前课后题）。
@@ -113,7 +115,18 @@ async fn solo_start(State(app): State<App>, headers: axum::http::HeaderMap, Json
     let prefix = solo_class_prefix(&acc, &sc.id, tier);
     // 同一情景和版本接着上次玩；restart 时换一个新的班级（旧的局保留在数据库里）
     let mut class_id = prefix.clone();
-    if req.restart {
+    let mut restart = req.restart;
+    if !restart {
+        if let Ok(Some((a, _))) = app.store.account_with_pw(&acc).await {
+            if let Some(c) = a.class_id.filter(|c| c.starts_with(&prefix)) {
+                // 情景改过版本，旧的一局接不上了：开新的一局，旧的留在数据库里
+                if let Ok(Some(id)) = app.store.session_of(&acc, &c).await {
+                    restart = app.store.load(&id).await.ok().flatten().is_some_and(|l| l.version != sc.version);
+                }
+            }
+        }
+    }
+    if restart {
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         class_id = format!("{prefix}-{ms}");
     } else if let Ok(Some((a, _))) = app.store.account_with_pw(&acc).await {
@@ -371,8 +384,8 @@ async fn pro_decide(app: &Inner, id: &str, action: Option<(&ActionReq, Option<&s
     let Some((sc, w, events)) = loaded else { return vec![] };
     let mut stats = crate::mind::Stats::default();
     match action {
-        Some((req, said)) => crate::mind::prepare_act(llm, &sc, &w, &events, req, said, &mut stats).await,
-        None if !w.chapter_done => crate::mind::prepare_finish(llm, &sc, &w, &events, &mut stats).await,
+        Some((req, said)) => crate::mind::prepare_act(llm, &app.talks, id, &sc, &w, &events, req, said, &mut stats).await,
+        None if !w.chapter_done => crate::mind::prepare_finish(llm, &app.talks, id, &sc, &w, &events, &mut stats).await,
         None => vec![],
     }
 }
@@ -408,7 +421,7 @@ async fn perform(app: &Inner, a: &Account, action: ActionReq, said: Option<Strin
         plan = director::build(&sc, &trial, &seen, &new, said.as_deref()).map(|b| (b, sc, w.history.len()));
     }
     let directed = match (&plan, &app.llm) {
-        (Some((beat, sc, _)), Some(llm)) => Some(director::direct(llm, sc, beat).await.ok()),
+        (Some((beat, sc, _)), Some(llm)) => Some(director::direct(llm, &app.talks, &id, sc, beat).await.ok()),
         _ => None,
     };
 

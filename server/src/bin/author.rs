@@ -247,7 +247,7 @@ mod serve {
                     return ExitCode::from(1);
                 }
             };
-            println!("YUYU SocialLab作者工具：http://{addr}  （情景目录 {}）", dir().display());
+            println!("YUYU Social Studio：http://{addr}  （情景目录 {}）", dir().display());
             axum::serve(listener, app).await.map(|_| ExitCode::SUCCESS).unwrap_or(ExitCode::from(1))
         })
     }
@@ -515,6 +515,7 @@ mod serve {
             store,
             scenarios: BTreeMap::from([(sc.id.clone(), Arc::new(sc))]),
             lock: tokio::sync::Mutex::new(()),
+            talks: Default::default(),
             llm,
             min_group: 1,
             classroom: true,
@@ -600,7 +601,7 @@ mod serve {
             }
             backup = Some(b.display().to_string());
         }
-        let head = "# 由YUYU SocialLab作者工具保存。原文件的注释不保留，旧版本在 scenarios/.history/。\n";
+        let head = "# 由 YUYU Social Studio 保存。原文件的注释不保留，旧版本在 scenarios/.history/。\n";
         if let Err(e) = std::fs::write(&p, format!("{head}{yaml}")) {
             return Json(json!({ "ok": false, "message": e.to_string() }));
         }
@@ -610,7 +611,7 @@ mod serve {
 
 /// MCP 服务：让 Codex、Claude Code 这类 agent 直接读、改、检查、模拟情景文件。
 /// 通过标准输入输出收发 JSON-RPC（每行一条）；标准输出只写协议消息，日志写到标准错误。
-/// 不需要YUYU SocialLab这边的模型密钥：写作由接入方自己的模型完成，这里只提供确定性的工具。
+/// 不需要YUYU Social Lab这边的模型密钥：写作由接入方自己的模型完成，这里只提供确定性的工具。
 mod mcp {
     use super::serve::{dir, safe};
     use serde_json::{json, Value};
@@ -620,7 +621,7 @@ mod mcp {
     use yuyu_server::draft;
     use yuyu_server::scenario::{parse_yaml, to_yaml, Scenario};
 
-    const INSTRUCTIONS: &str = "YUYU SocialLab 的情景作者工具。情景是校园社交沙盘推演的剧本：人物、信息（谁知道什么）、行动卡、事件素材（学生做某事时的反应）、三节课的关键节点、结局。\
+    const INSTRUCTIONS: &str = "YUYU Social Lab 的情景创作工具 YUYU Social Studio。情景是校园社交沙盘推演的剧本：人物、信息（谁知道什么）、行动卡、事件素材（学生做某事时的反应）、三节课的关键节点、结局。\
 动手前先调用 guide 读格式和写法；改完一定 check；调结局难易先 why 找瓶颈；想确认“学生这样做会发生什么”用 walk。\
 涉及人物性格、关系、秘密、结局走向这类创作方向，用户没给明确方向时，先提方案问用户。每次修改前自动备份到 scenarios/.history/。";
 
@@ -673,7 +674,7 @@ mod mcp {
             std::fs::create_dir_all(&hist).and_then(|_| std::fs::copy(&p, &b)).map_err(|e| format!("备份失败，没有保存：{e}"))?;
             backup = Some(b.display().to_string());
         }
-        let head = "# 由YUYU SocialLab作者工具保存。原文件的注释不保留，旧版本在 scenarios/.history/。\n";
+        let head = "# 由 YUYU Social Studio 保存。原文件的注释不保留，旧版本在 scenarios/.history/。\n";
         std::fs::write(&p, format!("{head}{yaml}")).map_err(|e| e.to_string())?;
         Ok(json!({ "saved": true, "backup": backup }))
     }
@@ -784,7 +785,7 @@ mod mcp {
     }
 
     pub fn run() -> ExitCode {
-        eprintln!("YUYU SocialLab作者工具 MCP 服务已启动（情景目录 {}）", dir().display());
+        eprintln!("YUYU Social Studio MCP 服务已启动（情景目录 {}）", dir().display());
         let stdin = std::io::stdin();
         let mut out = std::io::stdout();
         for line in stdin.lock().lines() {
@@ -919,6 +920,7 @@ mod prorun {
     pub(crate) async fn one(llm: &Arc<yuyu_server::llm::Llm>, sc: &Scenario, seed: u64) -> Res {
         let t0 = yuyu_server::llm::usage();
         let mut stats = mind::Stats::default();
+        let talks = yuyu_server::ctx::Talks::default();
         let mut rng = Rng::new(seed);
         let (mut w, mut events) = pro::new_world(sc, true);
         let mut t = format!("# {}（Pro，模型人物）\n", sc.title);
@@ -932,7 +934,7 @@ mod prorun {
                 }
                 let Some(req) = pick(&mut rng, candidates(sc, &w, Style::Explorer)) else { break };
                 let start = Instant::now();
-                let ds = mind::prepare_act(llm, sc, &w, &events, &req, None, &mut stats).await;
+                let ds = mind::prepare_act(llm, &talks, "试跑", sc, &w, &events, &req, None, &mut stats).await;
                 w.agents.decided.extend(ds);
                 match pro::step(sc, &mut w, &req) {
                     Ok(ev) => {
@@ -946,7 +948,7 @@ mod prorun {
             }
             let unit = w.unit;
             let start = Instant::now();
-            let ds = mind::prepare_finish(llm, sc, &w, &events, &mut stats).await;
+            let ds = mind::prepare_finish(llm, &talks, "试跑", sc, &w, &events, &mut stats).await;
             w.agents.decided.extend(ds);
             let before = w.agents.moves.len();
             let (_, ev) = pro::end(sc, &mut w).expect("能收束");

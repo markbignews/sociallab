@@ -7,9 +7,10 @@
 
 use crate::engine::{self, ActionReq, Event, World, PLAYER};
 use crate::llm::Llm;
+use crate::ctx::{Talks, Turn};
 use crate::pro::{self, Decision, Move};
 use crate::scenario::{FactKind, Scenario};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ pub const SYSTEM: &str = "你在一个校园故事里扮演其中一个人物。
 写具体的东西——一个人、一句话、一样东西、一个动作——不要写“我很难过”“我很纠结”这种直接说情绪的词。心里话最好和你嘴上说的有落差。\n\
 3. 需要开口时写一句话（line），不超过 40 个字，像真实的中学生说话，按你的说话习惯：话里带潜台词，不解释自己的感受，不说教，不评价谁对谁错。\
 选了“告诉某人一件事”时，line 必须用你自己的话把这件事的意思说出来；没选告诉的事，line 里不能透露你知道的其他私密的事。不需要开口时 line 写空字符串。\n\
+后面的消息只写新发生的和有变化的，没再提到的情况照旧；每次能做的事以最新一条消息里的编号为准。心里话别和自己之前的用同样的开头和句式。\n\
 “你绝不会说的话、做的事”任何情况下都不做。设定里写死的事不能违背。不出现数值、规则、“节点”这类词。\n\
 只输出一个 json 对象：{\"choice\": 编号, \"line\": 字符串, \"thought\": 字符串}";
 
@@ -58,6 +60,14 @@ pub fn describe(sc: &Scenario, m: &Move) -> String {
 
 /// 给一个人物的提示：只有他自己的东西。
 pub fn prompt(sc: &Scenario, w: &World, events: &[Event], who: &str, moves: &[Move], now: &str) -> String {
+    turn(sc, w, events, events.len(), who, moves, now).full(KEEP)
+}
+
+/// 一段对话开头带上最近多少条经过。
+const KEEP: usize = 10;
+
+/// 同上，分成几块。events 的前 `real` 条已经落定，后面是试算的。
+fn turn(sc: &Scenario, w: &World, events: &[Event], real: usize, who: &str, moves: &[Move], now: &str) -> Turn {
     let r = sc.role(who).expect("角色存在");
     let mut p = format!("故事：{}。{}\n设定（写死的，不能违背）：{}\n\n", sc.title, sc.conflict, sc.anchors.join("；"));
     p.push_str(&format!("你是{}（{}）。\n", r.name, r.title));
@@ -70,12 +80,11 @@ pub fn prompt(sc: &Scenario, w: &World, events: &[Event], who: &str, moves: &[Mo
         p.push_str(&format!("你绝不会说的话、做的事：{}\n", r.never.join("；")));
     }
     // 他看到过的事：紧跟在不变的设定后面，只在末尾增加
-    let all: Vec<&Event> = events
+    let mine = |e: &&Event| e.seen_by(who) && matches!(e.kind.as_str(), "say" | "narration" | "node" | "scene" | "action");
+    let settled = events[..real].iter().filter(mine).count();
+    let lines: Vec<String> = events
         .iter()
-        .filter(|e| e.seen_by(who) && matches!(e.kind.as_str(), "say" | "narration" | "node" | "scene" | "action"))
-        .collect();
-    let seen: Vec<String> = crate::ctx::recent(&all, 10, 10)
-        .iter()
+        .filter(mine)
         .map(|e| match (e.kind.as_str(), e.actor.as_deref()) {
             ("action", _) => format!("主角：{}", e.text),
             (_, Some(a)) if a == who => format!("你：{}", e.text),
@@ -83,9 +92,7 @@ pub fn prompt(sc: &Scenario, w: &World, events: &[Event], who: &str, moves: &[Mo
             _ => e.text.clone(),
         })
         .collect();
-    if !seen.is_empty() {
-        p.push_str(&format!("\n最近你看到、听到的：\n{}\n", seen.join("\n")));
-    }
+    let fixed = std::mem::take(&mut p);
     // 他知道的事
     let known: Vec<String> = sc
         .facts
@@ -100,14 +107,14 @@ pub fn prompt(sc: &Scenario, w: &World, events: &[Event], who: &str, moves: &[Mo
             format!("- {}{tag}", f.text.replace(&r.name, "你"))
         })
         .collect();
-    p.push_str(&format!("\n你知道的事：\n{}\n", if known.is_empty() { "（没什么特别的）".into() } else { known.join("\n") }));
+    let knows = format!("\n你知道的事：\n{}\n", if known.is_empty() { "（没什么特别的）".into() } else { known.join("\n") });
     // 他对别人的感觉
     let trust = w.rel.get(who).map_or(0, |x| x.trust);
     let mut feel = vec![format!("主角（{}）：{}", sc.player.desc, bond_word(trust))];
     for o in sc.roles.iter().filter(|o| o.id != who) {
         feel.push(format!("{}（{}）：{}", o.name, o.title, bond_word(pro::bond(w, who, &o.id))));
     }
-    p.push_str(&format!("\n你和大家现在的关系：\n{}\n", feel.join("\n")));
+    let bonds = format!("\n你和大家现在的关系：\n{}\n", feel.join("\n"));
     let done: Vec<String> = w
         .agents
         .moves
@@ -121,20 +128,19 @@ pub fn prompt(sc: &Scenario, w: &World, events: &[Event], who: &str, moves: &[Mo
             _ => "做了一件事".to_string(),
         }))
         .collect();
-    if !done.is_empty() {
-        p.push_str(&format!("\n你之前私下做过的：{}。事情在变，不必每次都做一样的事。\n", done.join("；")));
-    }
+    let did = if done.is_empty() { String::new() } else { format!("\n你之前私下做过的：{}。事情在变，不必每次都做一样的事。\n", done.join("；")) };
     let before: Vec<&str> = w.agents.thoughts.iter().filter(|t| t.who == who).map(|t| t.text.as_str()).collect();
     if !before.is_empty() {
         let last: Vec<String> = before.iter().rev().take(3).rev().map(|t| format!("“{t}”")).collect();
         p.push_str(&format!("\n你之前心里想过：{}。这次别用同样的开头和句式，想点别的具体的东西。\n", last.join("；")));
     }
-    p.push_str(&format!("\n现在是第 {} 节课（一共 {} 节）。{now}\n\n你能做的事（只能选一个编号）：\n", w.unit, sc.units));
+    let first_only = std::mem::take(&mut p);
+    p.push_str(&format!("现在是第 {} 节课（一共 {} 节）。{now}\n\n你能做的事（只能选一个编号）：\n", w.unit, sc.units));
     for (i, m) in moves.iter().enumerate() {
         p.push_str(&format!("{i}. {}\n", describe(sc, m).replace(&r.name, "你")));
     }
     p.push_str("\n请输出 json。");
-    p
+    Turn { fixed, lines, settled, state: vec![("你知道的事", knows), ("关系", bonds), ("私下做过的", did)], first_only, ask: p }
 }
 
 fn norm(s: &str) -> Vec<char> {
@@ -218,7 +224,7 @@ struct Ask {
     key: String,
     who: String,
     moves: Vec<Move>,
-    prompt: String,
+    turn: Turn,
 }
 
 fn clean(v: &Value, k: &str, max: usize) -> Option<String> {
@@ -259,7 +265,7 @@ fn names(sc: &Scenario) -> Vec<String> {
 }
 
 /// 心里话和自己之前想过的太像时，保持原来的选择，请他换个角度重写一次；还是太像就不用这句。
-async fn fresh_thoughts(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: &[Ask], out: &mut [(usize, Decision)], stats: &mut Stats) {
+async fn fresh_thoughts(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: &[Ask], sent: &[Vec<Value>], out: &mut [(usize, Decision)], stats: &mut Stats) {
     let names = names(sc);
     let olds = |who: &str| w.agents.thoughts.iter().filter(|t| t.who == who).map(|t| t.text.clone()).collect::<Vec<_>>();
     let mut set = tokio::task::JoinSet::new();
@@ -269,12 +275,11 @@ async fn fresh_thoughts(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: &[Ask], 
         let refs: Vec<&str> = before.iter().map(String::as_str).collect();
         let Some(old) = repeats(&t, &refs, &names).map(String::from) else { continue };
         stats.thoughts_rewritten += 1;
-        let p = format!(
-            "{}\n\n你刚才写的心里话是“{t}”，和你之前想过的“{old}”太像了。选择不变，换一个角度重写这句心里话：想一个具体的人、一句听到的话或一样东西，别用和之前一样的开头和句式。只输出 json：{{\"thought\": 字符串}}",
-            asks[*i].prompt
-        );
+        let mut msgs = sent[*i].clone();
+        msgs.push(json!({ "role": "assistant", "content": json!({ "thought": t }).to_string() }));
+        msgs.push(json!({ "role": "user", "content": format!("你刚才写的心里话“{t}”和你之前想过的“{old}”太像了。选择不变，换一个角度重写这句心里话：想一个具体的人、一句听到的话或一样东西，别用和之前一样的开头和句式。只输出 json：{{\"thought\": 字符串}}") }));
         let llm = llm.clone();
-        set.spawn(async move { (k, llm.json_retry(SYSTEM, &p, 150, Duration::from_secs(20)).await) });
+        set.spawn(async move { (k, llm.chat_retry(SYSTEM, &msgs, 150, Duration::from_secs(20)).await) });
     }
     while let Some(Ok((k, r))) = set.join_next().await {
         let (i, d) = &mut out[k];
@@ -293,14 +298,15 @@ async fn fresh_thoughts(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: &[Ask], 
     }
 }
 
-async fn run(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: Vec<Ask>, stats: &mut Stats) -> Vec<(String, Decision)> {
+async fn run(llm: &Arc<Llm>, talks: &Talks, game: &str, sc: &Scenario, w: &World, asks: Vec<Ask>, stats: &mut Stats) -> Vec<(String, Decision)> {
     let mut set = tokio::task::JoinSet::new();
-    for (i, a) in asks.iter().enumerate() {
+    let sent: Vec<Vec<Value>> = asks.iter().map(|a| talks.messages(llm.chat, &format!("{game}:{}", a.who), &a.turn, KEEP)).collect();
+    for (i, msgs) in sent.iter().enumerate() {
         let llm = llm.clone();
-        let p = a.prompt.clone();
+        let msgs = msgs.clone();
         set.spawn(async move {
             let t = Instant::now();
-            let r = llm.json_retry(SYSTEM, &p, 300, Duration::from_secs(25)).await;
+            let r = llm.chat_retry(SYSTEM, &msgs, 300, Duration::from_secs(25)).await;
             (i, r, t.elapsed().as_millis())
         });
     }
@@ -320,12 +326,22 @@ async fn run(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: Vec<Ask>, stats: &m
             }
         }
     }
-    fresh_thoughts(llm, sc, w, &asks, &mut got, stats).await;
+    fresh_thoughts(llm, sc, w, &asks, &sent, &mut got, stats).await;
+    let mut sent: Vec<Option<Vec<Value>>> = sent.into_iter().map(Some).collect();
+    for (i, d) in &got {
+        // 记下真正用上的：被拦下的话不留在对话里
+        let m = d.to_move();
+        let n = asks[*i].moves.iter().position(|x| *x == m).unwrap_or(0);
+        let used = json!({ "choice": n, "line": d.line.clone().unwrap_or_default(), "thought": d.thought.clone().unwrap_or_default() });
+        if let Some(s) = sent[*i].take() {
+            talks.keep(&format!("{game}:{}", asks[*i].who), &asks[*i].turn, s, &used);
+        }
+    }
     got.into_iter().map(|(i, d)| (asks[i].key.clone(), d)).collect()
 }
 
 /// 玩家行动之前：先在副本上按规则结算，看谁会反应，请他的 Agent 做决定。
-pub async fn prepare_act(llm: &Arc<Llm>, sc: &Scenario, w: &World, events: &[Event], req: &ActionReq, said: Option<&str>, stats: &mut Stats) -> Vec<(String, Decision)> {
+pub async fn prepare_act(llm: &Arc<Llm>, talks: &Talks, game: &str, sc: &Scenario, w: &World, events: &[Event], req: &ActionReq, said: Option<&str>, stats: &mut Stats) -> Vec<(String, Decision)> {
     let mut trial = w.clone();
     let Ok(new) = engine::apply_action(sc, &mut trial, req) else { return vec![] };
     let Some(who) = pro::reactor(sc, &trial, req, &new) else { return vec![] };
@@ -340,23 +356,23 @@ pub async fn prepare_act(llm: &Arc<Llm>, sc: &Scenario, w: &World, events: &[Eve
     if !mine.is_empty() {
         now.push_str(&format!("你已经回了：{}。接下来你还想不想多说一句、或者把什么事告诉主角？", mine.join(" ")));
     }
-    let prompt = prompt(sc, &trial, &seen, &who, &moves, &now);
-    let ask = Ask { key: pro::key("reaction", &trial, &who), who, moves, prompt };
-    run(llm, sc, &trial, vec![ask], stats).await
+    let turn = turn(sc, &trial, &seen, events.len(), &who, &moves, &now);
+    let ask = Ask { key: pro::key("reaction", &trial, &who), who, moves, turn };
+    run(llm, talks, game, sc, &trial, vec![ask], stats).await
 }
 
 /// 一节课收束之前：每个人物私下做一件事（并行）；若有人决定来找主角，再请他写开口的话。
-pub async fn prepare_finish(llm: &Arc<Llm>, sc: &Scenario, w: &World, events: &[Event], stats: &mut Stats) -> Vec<(String, Decision)> {
+pub async fn prepare_finish(llm: &Arc<Llm>, talks: &Talks, game: &str, sc: &Scenario, w: &World, events: &[Event], stats: &mut Stats) -> Vec<(String, Decision)> {
     let now = "这节课结束了，下课后没人看着。先想想：这节课里哪件事、哪个人最让你放不下？然后决定下课后私下做哪件事。";
     let asks: Vec<Ask> = sc
         .roles
         .iter()
         .map(|r| {
             let moves: Vec<Move> = pro::options(sc, w, &r.id, "offscreen").into_iter().map(|(m, _)| m).collect();
-            Ask { key: pro::key("offscreen", w, &r.id), who: r.id.clone(), prompt: prompt(sc, w, events, &r.id, &moves, now), moves }
+            Ask { key: pro::key("offscreen", w, &r.id), who: r.id.clone(), turn: turn(sc, w, events, events.len(), &r.id, &moves, now), moves }
         })
         .collect();
-    let mut out = run(llm, sc, w, asks, stats).await;
+    let mut out = run(llm, talks, game, sc, w, asks, stats).await;
     // 照这些决定在副本上走一遍，看下节课谁会来找主角
     let mut trial = w.clone();
     trial.agents.decided.extend(out.iter().cloned());
@@ -381,8 +397,8 @@ pub async fn prepare_finish(llm: &Arc<Llm>, sc: &Scenario, w: &World, events: &[
             k.remove(f);
         }
     }
-    let ask = Ask { key: pro::key("visit", &trial, &who), who: who.clone(), prompt: prompt(sc, &before, &seen, &who, std::slice::from_ref(&m), &now), moves: vec![m] };
-    out.extend(run(llm, sc, &before, vec![ask], stats).await);
+    let ask = Ask { key: pro::key("visit", &trial, &who), who: who.clone(), turn: turn(sc, &before, &seen, events.len(), &who, std::slice::from_ref(&m), &now), moves: vec![m] };
+    out.extend(run(llm, talks, game, sc, &before, vec![ask], stats).await);
     out
 }
 
