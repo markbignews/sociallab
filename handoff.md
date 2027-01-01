@@ -11,6 +11,17 @@
 - GitHub 仓库：[markbignews/sociallab](https://github.com/markbignews/sociallab)，公开仓库，默认分支 `main`；品牌统一为 **YUYU Social Lab**。
 - 许可：[PolyForm Noncommercial License 1.0.0](LICENSE)。协议许可范围之外的商业使用须另行书面授权，详见 README 与 LICENSE。
 
+## 进行中与下一步
+
+每次收工更新这一节（约定见 [AGENTS.md](AGENTS.md)）。最近更新：2027-01-01。
+
+- **进行中**：无。
+- **刚做完**：老师在网页上建班和管理学生，全班流程有自动测试（`server/tests/classroom.rs`）。课堂功能仍默认关闭。
+- **当前方向**：只做本地演示，先不考虑上线；“对公网开放之前必须补”那一节暂缓。
+- **等用户**：完整玩一局 Pro，反馈哪里假、无聊或重复；学生说出像求助的话时怎么处理；老师重设密码后能登录学生账号，正式给学校用之前要定办法。
+- **还没试**：课堂里多人同时用模型。
+- **没提交的文件**：`docs/本地测试报告_2027-01-01.md`，里面有演示账号的密码，公开前先问用户。
+
 ## 最快跑起来
 
 需要 Rust（开发用 1.100）。不需要 Node、数据库服务或 Redis。
