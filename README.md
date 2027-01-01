@@ -8,7 +8,7 @@
 
 YUYU Social Lab 面向学生的个人体验与课堂活动。情景中的人物拥有各自的目标和信息视野，玩家通过行动卡或自然语言参与故事。一章包含若干推演单元（默认 3 个）和一节复盘课，支持跨单元续玩。
 
-本仓库依据 **PRD V3.8** 与 **TDD V1.8** 实现，包含 Rust 后端、学生与教师网页、情景作者工具和两份示例情景。当前为可运行的演示原型，默认采用匿名单人模式，课堂功能按需开启。
+本仓库依据 **PRD V3.14** 与 **TDD V1.10** 实现，包含 Rust 后端、学生与教师网页、情景作者工具和两份示例情景。当前为可运行的演示原型，默认采用匿名单人模式，课堂功能按需开启。
 
 ## 体验档位
 
@@ -68,6 +68,9 @@ cargo run --release --locked
 | `YUYU_LLM_MODEL` | `deepseek-chat` | 模型名称 |
 | `YUYU_LLM_EXTRA` | 无 | 附加请求参数，JSON 对象 |
 | `YUYU_LLM_CHAT` | DeepSeek 开，其他关 | 导演和人物接成连续对话以省费用；缓存价低于原价约四分之一时才划算 |
+| `YUYU_TOPICS` | 都不开 | 学校允许出现的题材，逗号分隔：`romance`（恋爱）、`sex_ed`（性教育，只用于大学故事） |
+| `YUYU_PRO_FIXED` | 无 | `1`：新开的 Pro 局人物固定，同样的做法得到同样的经过 |
+| `YUYU_STUDIO_EDITION` | pro | YUYU Social Studio 随哪个版本提供：`lite`、`standard` 时没有研究功能 |
 | `YUYU_CLASSROOM` | 关闭 | 设为 `1` 开启课堂功能 |
 | `YUYU_MIN_GROUP` | `5` | 显示课堂汇总所需的最少完成人数 |
 | `YUYU_DEBUG` | 关闭 | 设为 `1` 输出模型调用用量等调试信息 |
@@ -79,6 +82,8 @@ cargo run --release --locked
 | 情景 | 内容 |
 | --- | --- |
 | [校园活动筹备](scenarios/campus_fair.yaml) | 物料清单没有交齐，合作中的每个人都有自己的难处 |
+| [熄灯之后](scenarios/lights_out.yaml) | 大学宿舍，熄灯后的声音和一份迟迟签不下来的公约 |
+| [答辩前夜](scenarios/defense_eve.yaml) | 大学小组作业，分工说明上少了一个人的名字；适合演示 Pro |
 | [毕业旅行的名单](scenarios/grad_trip.yaml) | 一次旅行报名，牵出群体归属、误解与没有说出口的话 |
 
 情景以 YAML 定义人物、信息、行动、事件素材、关键节点、结局和桌面物件。作者工具提供表单编辑、故事线预览、静态检查、多种玩法模拟、结局诊断和一键试玩；配置模型后可生成初稿、补全档位内容并使用写作助手。
@@ -134,8 +139,8 @@ sociallab/
 ├── docs/            开发指南、接口说明、类型定义与 Pro 设计
 ├── tools/           接口字段核对脚本
 ├── handoff.md       当前状态、部署方式与上线待办
-├── YUYU_SocialLab_PRD_V3.8_完整版.docx
-└── YUYU_SocialLab_TDD_V1.8_技术方案.docx
+├── YUYU_SocialLab_PRD_V3.14_完整版.docx
+└── YUYU_SocialLab_TDD_V1.10_技术方案.docx
 ```
 
 后端使用 Rust、Axum、Tokio、SQLx 和 SQLite；模型通过 reqwest 接入。TDD 中规划的 React、TypeScript、Vite 前端及 Electron 桌面交付仍属于后续工作，当前网页可直接由后端提供。
@@ -156,8 +161,8 @@ cargo build --release --locked
 
 | 文档 | 阅读用途 |
 | --- | --- |
-| [PRD V3.8 完整版](YUYU_SocialLab_PRD_V3.8_完整版.docx) | 产品定位、完整能力、三档体验与设计原则 |
-| [TDD V1.8 技术方案](YUYU_SocialLab_TDD_V1.8_技术方案.docx) | 技术架构、数据格式与工程方案 |
+| [PRD V3.14 完整版](YUYU_SocialLab_PRD_V3.14_完整版.docx) | 产品定位、完整能力、三档体验与设计原则 |
+| [TDD V1.10 技术方案](YUYU_SocialLab_TDD_V1.10_技术方案.docx) | 技术架构、数据格式与工程方案 |
 | [部署交接](handoff.md) | 接手运行、部署及确认上线前待办 |
 | [开发指南](docs/开发指南.md) | 作者工具、规则引擎、模型护栏、复盘与 MCP 细节 |
 | [学生端接口说明](docs/接口说明.md) | 前端与后端对接 |

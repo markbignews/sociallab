@@ -34,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
     let db = std::env::var("YUYU_DB").unwrap_or_else(|_| "sqlite:yuyu.db".into());
     let addr = std::env::var("YUYU_ADDR").unwrap_or_else(|_| "127.0.0.1:8787".into());
 
+    let topics = api::read_topics(&std::env::var("YUYU_TOPICS").unwrap_or_default()).map_err(|e| anyhow::anyhow!("YUYU_TOPICS：{e}"))?;
     let scenarios = load_scenarios(&scenario_dir)?;
     let app = Arc::new(api::Inner {
         store: store::Store::open(&db).await?,
@@ -43,7 +44,13 @@ async fn main() -> anyhow::Result<()> {
         talks: Default::default(),
         min_group: std::env::var("YUYU_MIN_GROUP").ok().and_then(|x| x.parse().ok()).unwrap_or(5),
         classroom: std::env::var("YUYU_CLASSROOM").is_ok_and(|v| v == "1"),
+        topics,
+        fixed: std::env::var("YUYU_PRO_FIXED").is_ok_and(|v| v == "1"),
     });
+    let hidden: Vec<&str> = app.scenarios.values().filter(|s| !app.allows(s)).map(|s| s.title.as_str()).collect();
+    if !hidden.is_empty() {
+        println!("学校没有开放的题材，这些故事不显示：{}（用 YUYU_TOPICS 打开，例如 romance,sex_ed）", hidden.join("、"));
+    }
     match &app.llm {
         Some(l) => println!("模型已接入：{}（自由输入与每节课生成可用）", l.model),
         None => println!("没有找到模型密钥：自由输入关闭，单元报告用作者预写内容"),

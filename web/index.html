@@ -67,7 +67,7 @@ function askNewPassword(old, role) {
 const go = role => location.href = role === 'teacher' ? '/teacher.html' : '/play.html';
 // 单人模式（默认）：选情景就能玩；课堂模式：学校账号登录
 let tier = localStorage.getItem('yuyu_tier') || 'lite', info = null;
-const TIER_NOTE = { lite: 'Lite：剧情按作者写好的走，用行动卡推进。', standard: 'Standard：同一个故事，人物会接住你说的话，过程每次不太一样。需要模型。', pro: 'Pro：每个人都有自己的心思，会自己去找人、说悄悄话、躲人；复盘时能看到他们当时在想什么。' };
+const TIER_NOTE = { lite: 'Lite：用卡片行动，剧情按作者写好的走。', standard: 'Standard：可以自己说、自己做，关键时刻和结局会跟着你变。需要模型。', pro: 'Pro：每个人都有自己的心思，会自己去找人、说悄悄话、躲人；复盘时能看到他们当时在想什么。' };
 function renderPick() {
   document.querySelectorAll('#tier button').forEach(b => { b.classList.toggle('on', b.dataset.t === tier); b.disabled = b.dataset.t === 'standard' && !info.llm; });
   $('#tierNote').textContent = TIER_NOTE[tier] + (info.llm ? '' : tier === 'pro' ? ' 现在没有配置模型密钥，人物按规则行动。' : ' 现在没有配置模型密钥，Standard 用不了。');

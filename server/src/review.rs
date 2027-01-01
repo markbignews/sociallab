@@ -7,7 +7,7 @@ use crate::llm::Llm;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-pub const RULES: [&str; 8] = ["贯穿的物件", "埋伏与回响", "人物的反差", "转折时刻", "有代价的选择", "结局落在画面上", "短台词与潜台词", "会被记住的一句"];
+pub const RULES: [&str; 8] = ["贯穿的物件", "埋伏与回响", "人物的反差", "转折时刻", "结局是自己挣来的", "结局落在画面上", "短台词与潜台词", "会被记住的一句"];
 
 const SYSTEM: &str = "你是校园社交情景的编辑，只评不改。对照给出的 8 条写法，逐条判断这个情景做到了没有。\
 判断要严格：只有一处勉强沾边算“弱”；真正做到、而且学生玩的时候能感受到才算“有”。\
@@ -35,6 +35,9 @@ pub fn texts(doc: &Value) -> String {
     }
     for a in doc["acts"].as_array().into_iter().flatten() {
         out.push(format!("【人物行动 {}】{}：{}；痕迹：{}；心里：{}", s(&a["id"]), s(&a["by"]), s(&a["label"]), s(&a["trace"]), s(&a["thought"])));
+    }
+    for p in doc["promises"].as_array().into_iter().flatten() {
+        out.push(format!("【约定 {}】答应{}：{}；做到：{}；没做到：{}；来不及：{}", s(&p["id"]), s(&p["to"]), s(&p["text"]), s(&p["kept"]), s(&p["broken"]), s(&p["late"])));
     }
     for m in doc["musts"].as_array().into_iter().flatten().filter(|m| m["bring"].is_object()) {
         out.push(format!("【兜底场面 {}】（{}）{}", s(&m["id"]), s(&m["bring"]["by"]), s(&m["bring"]["text"])));

@@ -9,7 +9,8 @@
   body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); font-size:14px;
          display:grid; grid-template-rows:auto 1fr; height:100vh; }
   header { display:flex; gap:10px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
+  header button, header select { white-space:nowrap; flex:none; } #file { max-width:170px; } #tryTier { width:104px; } #status { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header h1 { white-space:nowrap; font-size:16px; margin:0 12px 0 0; }
   header .grow { flex:1; }
   #status { color:var(--muted); font-size:13px; }
   #status.dirty { color:var(--accent); }
@@ -108,11 +109,25 @@
   #make .tiers button b { font-size:16px; } #make .tiers button span { color:var(--muted); font-size:13px; }
   #make .tiers button.on { border-color:var(--accent); background:#fbefe5; }
   #make #mFrom { margin-bottom:10px; }
+  #make #mKind { display:flex; align-items:center; gap:16px; margin-bottom:10px; } #make #mKind label { display:flex; align-items:center; gap:5px; font-size:14px; }
   #make #mHas { color:var(--muted); font-size:13px; line-height:1.7; }
   #make ol { margin:4px 0; padding-left:22px; line-height:1.9; } #make ol:empty { display:none; }
   #make ol li.now { color:var(--accent); font-weight:600; }
   #make #mMsg { margin:8px 0; line-height:1.6; white-space:pre-wrap; max-height:200px; overflow:auto; }
   #make .mfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  #lab { border:1px solid var(--line); border-radius:14px; padding:18px 20px; width:940px; max-width:94vw; height:82vh; background:var(--panel); color:var(--ink); }
+  #lab[open] { display:flex; flex-direction:column; } #lab::backdrop { background:rgba(70,52,30,.28); }
+  #lab .mhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; font-size:16px; }
+  #lPlay, #lCmp { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #lab .lbar { display:flex; align-items:center; gap:12px; margin-bottom:10px; } #lab .grow { flex:1; } #lFactor { flex:1; min-width:0; }
+  #lMsg, #lMsg2 { color:var(--muted); font-size:13px; }
+  #lOut, #lTable { overflow:auto; flex:1; }
+  .bt { display:grid; grid-template-columns:44px 1fr auto; gap:10px; padding:8px 4px; border-bottom:1px dashed var(--line); line-height:1.6; align-items:start; }
+  .bt.me { color:var(--muted); } .bt .w, .bt .fx { color:var(--muted); font-size:12px; } .bt .w { padding-top:3px; } .bt button { visibility:hidden; } .bt:hover button, .bt button:focus { visibility:visible; }
+  .bt .th { color:var(--accent); }
+  #lab h4 { margin:16px 0 4px; font-size:13px; color:var(--muted); font-weight:500; }
+  #lTable table { border-collapse:collapse; width:100%; font-size:13px; } #lTable td, #lTable th { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; font-weight:400; }
+  #lTable td:first-child, #lTable th:first-child { text-align:left; } #lTable th { color:var(--ink); vertical-align:bottom; } #lTable .sec td { color:var(--muted); font-size:12px; padding-top:14px; } #lTable .big { color:var(--accent); font-weight:600; }
   .athink { color:#8a7d6c; font-size:13px; }
 </style>
 </head>
@@ -122,12 +137,13 @@
   <select id="file"></select>
   <button id="newBtn">新建情景</button>
   <button class="primary" id="makeBtn">生成</button>
+  <button id="labBtn" hidden>实验台</button>
   <button id="agentBtn" title="和写作助手对话：让它改情景、诊断结局、从零写初稿；拿不准的地方它会问你">助手</button>
   <span class="seg" id="modeSeg"><button data-mode="simple">简单</button><button data-mode="advanced">高级</button></span>
   <span class="grow"></span>
-  <span class="seg" id="trySeg"><select id="tryTier" title="试玩的版本"><option value="lite">Lite</option><option value="standard">Standard</option><option value="pro">Pro</option></select><button id="tryBtn" title="用当前编辑的内容（不必先保存）以学生身份玩一局">试玩</button><button id="tryNext" title="复盘课：代替老师打开下一层" style="display:none">复盘下一层</button></span>
+  <span class="seg" id="trySeg"><select id="tryTier" title="试玩的版本"><option value="lite">Lite</option><option value="standard">Standard</option><option value="pro">Pro</option><option value="pro-fixed" id="tryFixed" hidden disabled>Pro（人物固定）</option></select><button id="tryBtn" title="用当前编辑的内容（不必先保存）以学生身份玩一局">试玩</button><button id="tryNext" title="复盘课：代替老师打开下一层" style="display:none">复盘下一层</button></span>
   <span id="status">未加载</span>
-  <input id="saveName" type="text" style="width:190px" placeholder="文件名.yaml">
+  <input id="saveName" type="text" style="width:150px" placeholder="文件名.yaml">
   <button class="primary" id="saveBtn">保存</button>
 </header>
 <div class="wrap" id="wrap">
@@ -156,16 +172,34 @@
   <div id="mForm">
     <div class="tiers" id="mTiers">
       <button type="button" data-t="lite"><b>Lite</b><span>按写好的反应走</span></button>
-      <button type="button" data-t="standard"><b>Standard</b><span>台词随玩家的话变</span></button>
+      <button type="button" data-t="standard"><b>Standard</b><span>关键时刻和结局随玩家变</span></button>
       <button type="button" data-t="pro"><b>Pro</b><span>每个人物自己行动</span></button>
     </div>
     <div class="seg" id="mFrom"><button type="button" data-from="new">写新的</button><button type="button" data-from="this">用现在这个</button></div>
+    <div id="mKind">
+      <div class="seg" id="mStage"><button type="button" data-v="k12">中学</button><button type="button" data-v="college">大学</button></div>
+      <label><input type="checkbox" id="mRomance"> 可以写恋爱</label>
+      <label id="mSexEdL"><input type="checkbox" id="mSexEd"> 性教育</label>
+    </div>
     <textarea id="mPremise" rows="4" placeholder="谁、在哪、因为什么事卡住了？例如：合唱比赛前一周，领唱突然说不唱了，只有你知道原因。"></textarea>
     <div id="mHas"></div>
   </div>
   <ol id="mSteps"></ol>
   <div id="mMsg"></div>
   <div class="mfoot"><button type="button" id="mUndo" hidden>撤销</button><button type="button" id="mStop" hidden>停止</button><button type="button" class="primary" id="mGo">生成</button></div>
+</dialog>
+<dialog id="lab">
+  <form method="dialog" class="mhead"><b>实验台</b><div class="seg" id="lTab"><button type="button" data-v="play">演一局</button><button type="button" data-v="cmp">条件对比</button></div><button class="tiny">关闭</button></form>
+  <div id="lPlay">
+    <div class="lbar"><div class="seg" id="lMode"><button type="button" data-v="fixed">固定</button><button type="button" data-v="free">自由</button></div>
+      <button type="button" class="primary" id="lGo">演一局</button><span id="lMsg"></span><span class="grow"></span><button type="button" id="lSave" hidden>导出</button></div>
+    <div id="lOut"></div>
+  </div>
+  <div id="lCmp">
+    <div class="lbar"><select id="lFactor"></select><select id="lRuns"><option value="200">每组 200 局</option><option value="1000">每组 1000 局</option></select></div>
+    <div class="lbar"><span id="lLevels" class="checks"></span><span class="grow"></span><button type="button" class="primary" id="lRun">对比</button><button type="button" id="lExport" hidden>导出</button></div>
+    <div id="lMsg2"></div><div id="lTable"></div>
+  </div>
 </dialog>
 <datalist id="paths"></datalist>
 
@@ -209,7 +243,7 @@ const SECTIONS = {
                      ['when', '触发条件', 'cond'], ['effects', '效果', 'effects'], ['required', '必需状态', 'condlist', '每行一个条件'],
                      ['presentations', '呈现方式', ['list', 'pres'], '从上往下取第一个条件满足的；最后一个不带条件'], ['landings', '落地状态', ['list', 'landing'], '从上往下取第一个条件满足的；最后一个不带条件']] },
   endings: { title: '结局', key: 'endings', label: e => e.label, tpl: () => ({ id: 'new_ending', label: '新结局', summary: '' }),
-            fields: [['id', 'ID', 'text'], ['label', '名称', 'text'], ['when', '条件', 'cond', '从上往下取第一个满足的；最后一个不带条件'], ['summary', '描述', 'textarea']] },
+            fields: [['id', 'ID', 'text'], ['label', '名称', 'text'], ['when', '条件', 'cond', '从上往下取第一个满足的；最后一个不带条件'], ['summary', '描述', 'textarea'], ['mood', '基调', ['sel', [['', '（不填）'], ['bright', '圆满'], ['mixed', '有得有失'], ['heavy', '遗憾']]], '学生看不到']] },
   acts: { title: '人物自己会做的事', key: 'acts', label: a => a.label, tpl: () => ({ id: uid('act', new Set(doc.acts.map(x => x.id))), by: doc.roles[0]?.id || '', label: '', effects: [] }),
             fields: [['id', 'ID', 'text'], ['by', '谁', ['ref', 'role']], ['label', '做了什么', 'text', 'Pro：第三人称一句话，例如“许子航在大群里开了个玩笑”'], ['when', '什么时候会做', 'cond', '条件满足时，这个人课后可能自己去做；只做一次'],
                      ['effects', '结果', 'effects'], ['trace', '你看得到的痕迹', 'textarea', '第二人称旁白；留空表示你当时看不到'], ['thought', '他当时在想什么', 'textarea', '复盘时揭开'],
@@ -223,18 +257,25 @@ const SECTIONS = {
             fields: [['id', 'ID', 'text'], ['text', '要让学生经历到什么', 'textarea', '写经历，不写道理；只给作者和老师看'], ['when', '怎样算经历到了', 'cond', '一章结束时满足就算；右侧检查会报出哪种玩法会漏掉它'],
                      ['bring.unit', '兜底：从第几节课起', 'number', '一直没碰到的玩家，这节课过半时会有人把事情带到面前；不能是最后一节'], ['bring.by', '兜底：谁来', ['ref', 'role']], ['bring.scope', '兜底：范围', ['sel', SCOPE]],
                      ['bring.text', '兜底：看到的场面', 'textarea', '第二人称；只带来处境，不替玩家做选择'], ['bring.effects', '兜底：结果', 'effects', '要能让上面的条件成立']] },
+  promises: { title: '约定', key: 'promises', label: p => p.text, tpl: () => ({ id: uid('word', new Set(doc.promises.map(x => x.id))), to: doc.roles[0]?.id || '', text: '', keep: [], avoid: [], kept: '', broken: '', late: '' }),
+            fields: [['id', 'ID', 'text'], ['to', '答应谁', ['ref', 'role']], ['text', '答应了什么', 'text', 'Standard 和 Pro：学生自己说出口才算数'], ['when', '什么时候说得上', 'cond'],
+                     ['keep', '做了就算做到', ['list', 'match'], '和下面一项只写一个'], ['avoid', '做了就算没做到', ['list', 'match'], '例如答应不说出去'],
+                     ['void', '什么时候就没意义了', 'cond', '多半是某个关键场面已经发生'], ['kept', '做到之后', 'textarea'], ['broken', '没做到', 'textarea'], ['late', '来不及', 'textarea']] },
   open_items: { title: '未决事项', key: 'open_items', label: o => o.text, tpl: () => ({ text: '' }),
             fields: [['when', '条件', 'cond'], ['text', '文字', 'text', '单元报告“还没解决的”里显示']] },
 };
 const SUBS = {
+  match: { title: '行动', tpl: () => ({ card: doc.cards[0]?.id || '' }), fields: [['card', '行动卡', ['ref', 'card'], null, true], ['target', '对象', 'starget'], ['to', '告诉谁', ['ref', 'role']]] },
   line: { title: '台词', tpl: () => ({ role: doc.roles[0]?.id || '', text: '' }), fields: [['role', '角色', ['ref', 'role']], ['text', '台词', 'textarea'], ['when', '条件', 'cond'],
           ['keep', 'Standard 里一字不改', 'bool', '揭开信息的台词会自动保留；别的关键台词需要保留时勾上']] },
   choice: { title: '选项', tpl: p => ({ id: 'x', text: '' }), fields: [['id', 'ID', 'text'], ['text', '选项文字', 'text']] },
-  pres: { title: '呈现', tpl: () => ({ by: doc.roles[0]?.id || '', scope: 'public', text: '' }), fields: [['when', '条件', 'cond'], ['by', '由谁带来', ['ref', 'role']], ['scope', '范围', ['sel', SCOPE]], ['text', '文字', 'textarea']] },
+  pres: { title: '呈现', tpl: () => ({ by: doc.roles[0]?.id || '', scope: 'public', text: '' }), fields: [['when', '条件', 'cond'], ['by', '由谁带来', ['ref', 'role']], ['scope', '范围', ['sel', SCOPE]], ['text', '文字', 'textarea'],
+    ['fits', '适合怎样的学生', 'text', 'Standard 和 Pro 按它挑；不写就只按条件取'], ['effects', '这种局面的后果', 'effects'], ['landing', '直接落到', 'text', '落地状态的 ID；不写就按条件算']] },
   landing: { title: '落地', tpl: () => ({ id: 'new', label: '' }), fields: [['id', 'ID', 'text'], ['label', '标签', 'text', '给作者和老师看'], ['recap', '叙事句', 'text', '给学生看；不出现“节点”等结构词'], ['when', '条件', 'cond']] },
 };
 const META = [['id', 'ID', 'text'], ['version', '版本', 'number', '内容有实质改动时加 1；进行中的会话绑定旧版本'], ['title', '标题', 'text'], ['conflict', '核心冲突', 'textarea'],
               ['units', '推演单元数', 'number', '另有 1 节复盘课'], ['ap_per_unit', '每单元精力', 'number'], ['anchors', '设定锚点', 'strlist', '每行一条；所有档位都不能改变'],
+              ['stage', '给谁玩', ['sel', [['', '中学'], ['college', '大学']]]], ['topics', '题材', 'strlist', '每行一个：romance 恋爱，sex_ed 性教育（只用于大学）；学校没开放的题材，学生看不到这个故事'],
               ['player.name', '玩家称呼', 'text'], ['player.desc', '玩家身份', 'textarea']];
 const EFFECTS_S = [['trust', '信任变化'], ['coop', '合作意愿变化'], ['inform', '让人知道'], ['flag', '记下一件事'], ['unflag', '忘掉一件事'], ['task', '进度变化'], ['ap_next', '下节课精力']];
 const EFFECTS = [['trust', '信任变化'], ['coop', '合作变化'], ['inform', '告知信息'], ['flag', '设置标记'], ['unflag', '清除标记'], ['task', '进度变化'], ['ap_next', '下一单元精力']];
@@ -260,7 +301,8 @@ function refOpts(kind) {
 function opts(list, val, empty) { return (empty ? `<option value="">${empty}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(l)}</option>`).join(''); }
 function field(base, [k, label, type, hint, rerender], obj) {
   if (simple() && HIDE.has(k)) return '';
-  if (k === 'to' && !cardOf(obj.card)?.to_role) return '';
+  if (k === 'to' && base[0] !== 'promises' && !cardOf(obj.card)?.to_role) return '';
+  if (k === 'to' && base.length > 2 && !cardOf(obj.card)?.to_role) return '';
   const p = [...base, ...k.split('.')], v = getAt(doc, p), rr = rerender ? ' data-rr="1"' : '';
   let h = '';
   const t = Array.isArray(type) ? type[0] : type;
@@ -268,7 +310,7 @@ function field(base, [k, label, type, hint, rerender], obj) {
   else if (t === 'textarea') h = `<textarea data-p="${enc(p)}">${esc(v)}</textarea>`;
   else if (t === 'number') h = `<input type="number" data-p="${enc(p)}" data-num="1" value="${v ?? ''}">`;
   else if (t === 'bool') h = `<div class="checks"><label><input type="checkbox" data-p="${enc(p)}" data-bool="1" ${v ? 'checked' : ''}> 是</label></div>`;
-  else if (t === 'cond' && simple()) h = condUI(p, v, base[0] === 'cards' ? '一直可用' : '总是');
+  else if (t === 'cond' && simple()) h = condUI(p, v, k === 'void' ? '不会' : base[0] === 'cards' ? '一直可用' : '总是');
   else if (t === 'condlist' && simple()) h = condList(p, v || []);
   else if (t === 'cond') h = `<input type="text" class="cond" list="paths" data-p="${enc(p)}" value="${esc(v)}" placeholder="例如 flag.asked_b and rel.B.trust >= 1">`;
   else if (t === 'sel') h = `<select data-p="${enc(p)}"${rr}>${opts(type[1], v)}</select>`;
@@ -323,7 +365,7 @@ function effDefault(t) {
 let mode = localStorage.getItem('yuyu_author_mode') || 'simple';
 const simple = () => mode === 'simple';
 const HIDE = new Set(['id', 'priority', 'reveals_target', 'to_role']);
-const PFX = { roles: 'R', facts: 'fact', cards: 'card', storylets: 's', nodes: 'n', endings: 'end', props: 'prop', survey: 'q', acts: 'act', musts: 'must' };
+const PFX = { roles: 'R', facts: 'fact', cards: 'card', storylets: 's', nodes: 'n', endings: 'end', props: 'prop', survey: 'q', acts: 'act', musts: 'must', promises: 'word' };
 function uid(prefix, used) { let n = 1; while (used.has(prefix + n)) n++; return prefix + n; }
 const cut = (s, n = 22) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
 const roleName = id => id === 'player' ? '玩家' : doc.roles.find(r => r.id === id)?.name || id;
@@ -345,7 +387,7 @@ function namesOf(kind) {
   doc.storylets.forEach(s => eff(s.effects)); doc.nodes.forEach(n => eff(n.effects));
   const scan = c => (c || '').replace(new RegExp(`${kind}\\.(\\w+)`, 'g'), (_, x) => set.add(x));
   doc.storylets.forEach(s => scan(s.when)); doc.nodes.forEach(n => { scan(n.when); (n.required || []).forEach(scan); (n.landings || []).forEach(l => scan(l.when)); });
-  doc.endings.forEach(e => scan(e.when)); doc.cards.forEach(c => scan(c.available));
+  doc.endings.forEach(e => scan(e.when)); doc.cards.forEach(c => scan(c.available)); doc.promises.forEach(p => { scan(p.when); scan(p.void); });
   Object.keys(doc.names || {}).forEach(k => k.startsWith(kind + '.') && set.add(k.slice(kind.length + 1)));
   set.delete('');
   return [...set];
@@ -507,6 +549,7 @@ function condText(src, empty = '总是') {
 const condHtml = (src, empty) => simple() ? esc(condText(src, empty)) : `<code>${esc(src || empty)}</code>`;
 function human(m) {
   if (!simple()) return m;
+  m = m.replace(/约定 \w+（/g, '约定（');
   m = m.replace(/(flag|task)\.(\w+)/g, (a, k, x) => doc.names?.[`${k}.${x}`] ? `「${doc.names[`${k}.${x}`]}」` : a);
   const swap = (list, lab) => list.forEach(x => { if (x.id && x.id.length > 1) m = m.replace(new RegExp(`(^|[^A-Za-z0-9_.])${x.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'g'), (_, pre) => `${pre}「${cut(lab(x), 18)}」`); });
   swap(doc.storylets, sSummary); swap(doc.nodes, n => n.purpose); swap(doc.endings, e => e.label); swap(doc.facts, f => f.text); swap(doc.cards, c => c.name);
@@ -743,7 +786,7 @@ async function openFile(name) {
   const r = await (await fetch('/api/file?name=' + encodeURIComponent(name))).json();
   if (r.error) { alert(r.error); return; }
   doc = r.scenario; fileName = name; $('#saveName').value = name;
-  for (const k of ['anchors', 'roles', 'facts', 'cards', 'storylets', 'nodes', 'endings', 'open_items', 'props', 'survey', 'acts', 'musts']) doc[k] ??= [];
+  for (const k of ['anchors', 'roles', 'facts', 'cards', 'storylets', 'nodes', 'endings', 'open_items', 'props', 'survey', 'acts', 'musts', 'promises']) doc[k] ??= [];
   dirty = false; setStatus(); check = null;
   const [hs, hi] = location.hash.slice(1).split('/');
   sec = SECTIONS[hs] || hs === 'graph' ? hs : 'meta'; idx = +hi || 0;
@@ -777,7 +820,7 @@ function aAdd(kind, text, extra = '') {
 }
 function loadDoc(sc) {
   doc = sc;
-  for (const k of ['anchors', 'roles', 'facts', 'cards', 'storylets', 'nodes', 'endings', 'open_items', 'props', 'survey', 'acts', 'musts']) doc[k] ??= [];
+  for (const k of ['anchors', 'roles', 'facts', 'cards', 'storylets', 'nodes', 'endings', 'open_items', 'props', 'survey', 'acts', 'musts', 'promises']) doc[k] ??= [];
   if (!SECTIONS[sec] || !doc[SECTIONS[sec].key]?.[idx]) idx = 0;
   dirty = true; setStatus(); check = null; render(); runCheck();
 }
@@ -817,7 +860,8 @@ $('#asend').onclick = () => { const t = $('#atext').value; $('#atext').value = '
 $('#atext').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#asend').click(); } };
 // ───────── 生成：选版本 → 写一段设想（或用现在这个）→ 成稿 ─────────
 const TIER = { lite: 'Lite', standard: 'Standard', pro: 'Pro' };
-const mk = { tier: localStorage.getItem('yuyu_author_tier') || 'lite', from: 'new', job: null, state: 'form', before: null };
+const stageOf = t => t === 'lite' ? 'k12' : 'college';
+const mk = { tier: localStorage.getItem('yuyu_author_tier') || 'lite', stage: stageOf(localStorage.getItem('yuyu_author_tier') || 'lite'), picked: false, from: 'new', job: null, state: 'form', before: null };
 const jpost = async (u, b) => (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
 function mRender() {
   const form = mk.state === 'form', has = (doc?.storylets?.length || 0) >= 3;
@@ -826,7 +870,10 @@ function mRender() {
   $('#mFrom').style.display = has ? '' : 'none';
   $('#mTiers').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === mk.tier));
   $('#mFrom').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.from === mk.from));
-  $('#mPremise').style.display = mk.from === 'new' ? '' : 'none';
+  $('#mPremise').style.display = $('#mKind').style.display = mk.from === 'new' ? '' : 'none';
+  $('#mStage').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === mk.stage));
+  $('#mSexEdL').style.display = mk.stage === 'college' ? '' : 'none';
+  if (mk.stage !== 'college') $('#mSexEd').checked = false;
   const lack = mk.from === 'this' ? check?.versions?.[mk.tier] : null;
   $('#mHas').textContent = mk.from !== 'this' ? '' : !lack ? '' : lack.length ? `《${doc.title}》会补上：` + lack.map(x => x.replace(/^(缺|没有)/, '').replace(/[“”]/g, '').split('：')[0]).join('、') : `《${doc.title}》已经可以用 ${TIER[mk.tier]} 玩`;
   $('#mGo').textContent = form ? (lack && !lack.length ? '试玩' : '生成') : mk.state === 'done' ? `试玩 ${TIER[mk.tier]}` : '返回';
@@ -861,7 +908,8 @@ function mDone(r) {
   mRender();
 }
 $('#makeBtn').onclick = () => { if (mk.state !== 'run') { mk.state = 'form'; mk.before = null; mSteps([]); $('#mMsg').textContent = ''; } mRender(); $('#make').showModal(); };
-$('#mTiers').onclick = e => { const b = e.target.closest('button'); if (b) { mk.tier = b.dataset.t; localStorage.setItem('yuyu_author_tier', mk.tier); mRender(); } };
+$('#mTiers').onclick = e => { const b = e.target.closest('button'); if (b) { mk.tier = b.dataset.t; if (!mk.picked) mk.stage = stageOf(mk.tier); localStorage.setItem('yuyu_author_tier', mk.tier); mRender(); } };
+$('#mStage').onclick = e => { const b = e.target.closest('button'); if (b) { mk.stage = b.dataset.v; mk.picked = true; mRender(); } };
 $('#mFrom').onclick = e => { const b = e.target.closest('button'); if (b) { mk.from = b.dataset.from; mRender(); } };
 $('#mStop').onclick = () => jpost('/api/make/stop', { job: mk.job });
 $('#mUndo').onclick = () => {
@@ -874,21 +922,113 @@ $('#mGo').onclick = async () => {
   if (mk.state === 'done' || ready) { $('#tryTier').value = mk.tier; $('#make').close(); return $('#tryBtn').click(); }
   if (mk.state === 'fail') { mk.state = 'form'; mSteps([]); $('#mMsg').textContent = ''; return mRender(); }
   if (mk.from === 'new' && dirty && !confirm('有未保存的修改，生成后会换成新情景。继续？')) return;
-  const r = await jpost('/api/make', { tier: mk.tier, premise: $('#mPremise').value, scenario: mk.from === 'this' ? clean(doc) : null });
+  const r = await jpost('/api/make', { tier: mk.tier, stage: mk.stage, topics: [$('#mRomance').checked && 'romance', $('#mSexEd').checked && 'sex_ed'].filter(Boolean), premise: $('#mPremise').value, scenario: mk.from === 'this' ? clean(doc) : null });
   if (!r.ok) { $('#mMsg').textContent = r.message; return; }
   mk.job = r.job; mk.state = 'run'; $('#mMsg').textContent = ''; mRender(); mPoll(r.job);
 };
-$('#tryBtn').onclick = async () => {
-  const tier = $('#tryTier').value;
-  const r = await (await fetch('/api/try', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: clean(doc), tier }) })).json();
+$('#tryBtn').onclick = () => tryOut(clean(doc), $('#tryTier').value);
+async function tryOut(scenario, pick) {
+  const fixed = pick === 'pro-fixed', tier = fixed ? 'pro' : pick;
+  const r = await jpost('/api/try', { scenario, tier, fixed });
   if (!r.ok) { alert(r.message); return; }
   $('#tryNext').style.display = '';
-  $('#status').textContent = `试玩已开始（${TIER[tier]}${r.llm ? '' : '，没有模型密钥：用作者原文'}），每次点“试玩”都从头开始`;
+  $('#status').textContent = `试玩已开始（${TIER[tier]}${fixed ? '，人物固定' : r.llm ? '' : '，没有模型密钥：用作者原文'}），每次点“试玩”都从头开始`;
   window.open(r.url, 'yuyu_try');
-};
+}
 $('#tryNext').onclick = async () => {
   const r = await (await fetch('/api/try/next', { method: 'POST' })).json();
   $('#status').textContent = r.ok ? `复盘课已打开第 ${r.layer} 层` : r.message;
+};
+
+// ───────── 实验台（只随 Pro 提供） ─────────
+const lab = { tab: 'play', mode: 'fixed', seed: 0, game: null, fs: [], last: null, job: 0 };
+const saveAs = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+fetch('/api/edition').then(r => r.json()).then(r => { $('#labBtn').hidden = !r.research; $('#tryFixed').hidden = $('#tryFixed').disabled = !r.research; });
+function lRender() {
+  for (const [id, v] of [['#lTab', lab.tab], ['#lMode', lab.mode]]) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#lPlay').style.display = lab.tab === 'play' ? '' : 'none'; $('#lCmp').style.display = lab.tab === 'cmp' ? '' : 'none';
+}
+$('#labBtn').onclick = async () => {
+  lab.job++; lab.game = lab.last = null; $('#lGo').disabled = false;
+  for (const id of ['#lOut', '#lTable']) $(id).innerHTML = '';
+  for (const id of ['#lMsg', '#lMsg2']) $(id).textContent = '';
+  $('#lSave').hidden = $('#lExport').hidden = true;
+  const r = await jpost('/api/lab/factors', { scenario: clean(doc) });
+  if (!r.ok) return alert(r.message);
+  lab.fs = r.factors;
+  const kinds = [['trust:', '对你的信任'], ['bond:', '彼此的亲疏'], ['knows:', '谁先知道'], ['act:', '人物自己会做的事']];
+  $('#lFactor').innerHTML = kinds.map(([k, n]) => { const fs = lab.fs.filter(f => f.id.startsWith(k)); return fs.length ? `<optgroup label="${n}">${fs.map(f => `<option value="${esc(f.id)}">${esc(f.label)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  lLevels(); lRender(); $('#lab').showModal();
+};
+$('#lTab').onclick = e => { const b = e.target.closest('button'); if (b) { lab.tab = b.dataset.v; lRender(); } };
+$('#lMode').onclick = e => { const b = e.target.closest('button'); if (b) { lab.mode = b.dataset.v; lRender(); } };
+$('#lGo').onclick = async () => {
+  const me = ++lab.job; $('#lGo').disabled = true; $('#lMsg').textContent = lab.mode === 'free' ? '正在演…' : '';
+  let r;
+  try {
+    r = await jpost('/api/lab/play', { scenario: clean(doc), seed: ++lab.seed, free: lab.mode === 'free' });
+    while (r.ok && r.job) { await new Promise(f => setTimeout(f, 1500)); if (me !== lab.job) return; r = await (await fetch('/api/lab/play?job=' + r.job)).json(); }
+  } catch (e) { r = { ok: false, message: '作者工具的服务断开了' }; }
+  if (me !== lab.job) return;
+  $('#lGo').disabled = false;
+  if (!r.ok) { $('#lMsg').textContent = r.message; return; }
+  lab.game = r; $('#lSave').hidden = false;
+  $('#lMsg').textContent = `${r.mode === 'free' ? '自由 · ' + r.models.join('、') : '固定'} · 第 ${r.seed} 局 · 结局：${r.ending || '—'}`;
+  let h = '', unit = 0;
+  r.backstage.forEach((b, i) => {
+    if (b.unit !== unit) { unit = b.unit; h += `<h4>第 ${unit} 节课</h4>`; }
+    h += b.who === 'player' ? `<div class="bt me"><span class="w">${b.when}</span><span>${esc(b.what)}</span></div>`
+      : `<div class="bt"><span class="w">${b.when}</span><span><b>${esc(b.name)}</b>　${esc(b.what.startsWith(b.name) ? b.what.slice(b.name.length) : b.what)}${b.said ? `：“${esc(b.said)}”` : b.fact ? `：${esc(b.fact)}` : ''}${b.said && b.fact ? `<div class="fx">原本的事：${esc(b.fact)}</div>` : ''}${b.bond || b.seen ? `<div class="fx">${[b.bond && '现在' + b.bond, b.seen && (b.to && b.to !== 'player' && b.fact ? '玩家只看见他们在说话' : '玩家看得到')].filter(Boolean).join(' · ')}</div>` : ''}</span><button type="button" class="tiny" data-use="${i}">写进故事</button></div>`;
+  });
+  if (r.ending_text) h += `<h4>${esc(r.ending)}</h4><div>${esc(r.ending_text)}</div>`;
+  $('#lOut').innerHTML = h;
+};
+$('#lSave').onclick = () => saveAs(new Blob([JSON.stringify(lab.game, null, 2)], { type: 'application/json' }), `${doc.id}_模拟_第${lab.game.seed}局.json`);
+// 挑中的片段交给写作助手写成正式内容：改动照常检查、能撤销
+$('#lOut').onclick = e => {
+  const i = e.target.dataset?.use; if (i === undefined) return;
+  if (agentBusy) { $('#lMsg').textContent = '助手还在忙，等它做完'; return; }
+  const bs = lab.game.backstage, b = bs[i];
+  const line = x => `${x.when}，${x.who === 'player' ? '主角：' : x.what.startsWith(x.name) ? '' : x.name}${x.what}${x.said ? `：“${x.said}”` : ''}${x.fact ? `（说的是：${x.fact}）` : ''}`;
+  const before = bs.slice(0, i).filter(x => x.unit === b.unit).slice(-4).map(line);
+  $('#lab').close(); $('#agent').classList.add('on');
+  aSend(`人物自己演的一局里有这么一段，我想留下来，变成情景里的正式内容：\n第 ${b.unit} 节课，${line(b)}\n${before.length ? '在它之前：\n' + before.join('\n') + '\n' : ''}请写成一条事件素材，或者某个关键场面的一种新走法，让 Standard 里也演得到。主角要能亲眼看见、听见或事后发现它；条件按当时的情形写；说话的人只能说他那时已经知道的事；意思和这一段一致，不改别的内容。改完检查一遍，确认它演得到。`);
+};
+const lFac = () => lab.fs.find(f => f.id === $('#lFactor').value);
+function lLevels() {
+  const f = lFac(); if (!f) return;
+  const far = f.levels.filter(l => l.value !== f.base).sort((a, b) => Math.abs(b.value - f.base) - Math.abs(a.value - f.base))[0]?.value;
+  $('#lLevels').innerHTML = f.levels.map(l => `<label><input type="checkbox" value="${l.value}" ${l.value === f.base ? 'checked disabled' : l.value === far ? 'checked' : ''}>${esc(l.label)}${l.value === f.base ? '（原样）' : ''}</label>`).join('');
+}
+$('#lFactor').onchange = lLevels;
+$('#lRun').onclick = async () => {
+  const q = { scenario: clean(doc), factor: $('#lFactor').value, values: [...$('#lLevels').querySelectorAll('input:checked:not(:disabled)')].map(x => x.value), runs: +$('#lRuns').value, seed: 1 };
+  $('#lRun').disabled = true; $('#lMsg2').textContent = '正在跑…';
+  const r = await jpost('/api/lab/compare', q).catch(() => ({ ok: false, message: '作者工具的服务断开了' }));
+  $('#lRun').disabled = false; $('#lMsg2').textContent = r.ok ? '' : r.message; $('#lExport').hidden = !r.ok;
+  if (!r.ok) { $('#lTable').innerHTML = ''; return; }
+  lab.last = q; const t = r.table; let sec = '';
+  $('#lTable').innerHTML = `<table><tr><th>${esc(t.factor)}</th>${t.groups.map(g => `<th>${esc(g.label)}${g.base ? '（原样）' : ''}<br><button type="button" class="tiny" data-try="${g.value}">试玩</button> <button type="button" class="tiny" data-keep="${g.value}">另存</button></th>`).join('')}</tr>` +
+    t.rows.map(x => (x.section !== sec ? `<tr class="sec"><td colspan="${t.groups.length + 1}">${sec = x.section}</td></tr>` : '') + `<tr><td>${esc(x.label)}</td>${x.cells.map(c => `<td class="${c.big ? 'big' : ''}">${c.text}</td>`).join('')}</tr>`).join('') + '</table>';
+};
+$('#lExport').onclick = async () => {
+  $('#lExport').disabled = true;
+  const r = await fetch('/api/lab/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lab.last) });
+  $('#lExport').disabled = false;
+  if (!r.ok) { $('#lMsg2').textContent = (await r.json()).message; return; }
+  saveAs(await r.blob(), `${doc.id}_模拟数据.zip`);
+};
+$('#lTable').onclick = async e => {
+  const v = e.target.dataset?.try ?? e.target.dataset?.keep; if (v === undefined) return;
+  const g = await jpost('/api/lab/group', { scenario: lab.last.scenario, factor: lab.last.factor, values: [v] });
+  if (!g.ok) { $('#lMsg2').textContent = g.message; return; }
+  if (e.target.dataset.try !== undefined) return tryOut(g.scenario, 'pro-fixed');
+  const name = prompt('另存为', `${doc.id}_${lab.last.factor.replace(/[^A-Za-z0-9]/g, '_')}_${v.replace('-', 'm')}.yaml`); if (!name) return;
+  if ((await (await fetch('/api/files')).json()).includes(name)) { $('#lMsg2').textContent = `${name} 已存在`; return; }
+  g.scenario.id = name.replace(/\.yaml$/, '').replace(/[^A-Za-z0-9_]/g, '_');
+  const r = await jpost('/api/save', { name, scenario: g.scenario });
+  $('#lMsg2').textContent = r.ok ? `已另存为 ${name}` : r.message;
+  if (r.ok) loadFiles(fileName);
 };
 
 // ───────── 故事线预览（只读） ─────────

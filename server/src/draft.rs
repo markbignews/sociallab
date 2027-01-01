@@ -4,7 +4,7 @@
 //! 结果只是草稿：放进编辑器，不自动保存，作者看过检查、模拟和试玩再决定。发给模型的只有作者写的设想。
 
 use crate::llm::Llm;
-use crate::scenario::{Card, Ending, Fact, Must, Node, OpenItem, Prop, Question, Role, Scenario, Storylet};
+use crate::scenario::{Card, Ending, Fact, Must, Node, OpenItem, Prop, Question, Role, Scenario, Storylet, bounds, Stage, Topic};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,8 +19,10 @@ pub const FORMAT: &str = r#"情景数据格式（JSON）：
 - 效果 effects：数组，每项只有一个键：{"flag": "名字"}、{"unflag": "名字"}、{"trust": {"role": "B", "delta": 1}}、{"coop": {"role": "B", "delta": -1}}、
   {"inform": {"fact": "信息id", "to": ["present"]}}（to 可写角色 id、player、present 在场者、all 所有人）、{"task": {"id": "进度名", "delta": 1}}、{"ap_next": -1}。
 - 关键节点 nodes：3 个，window 分别 [1,1] [2,2] [3,3]；字段 id, purpose（剧情作用）, window, when（可选，触发条件，如 "ap <= 3"）, effects, required（字符串数组，节点发生后必须成立的条件，可空）,
-  presentations（2 到 3 个：{when 可选, by: 角色id, scope: public/private, text}，最后一个不带 when）, landings（2 到 3 个：{id, label 给老师看, recap 给学生看的一句叙事, when 可选}，最后一个不带 when）。
-- 结局 endings：3 个，{id, label, when, summary}，最后一个不带 when；结局之间各有得失，没有标准答案；summary 写成一个有画面的场景，两三句。
+  presentations（2 到 3 种场面：{when 可选, by: 角色id, scope: public/private, text}，最后一个不带 when）, landings（2 到 3 个：{id, label 给老师看, recap 给学生看的一句叙事, when 可选}，最后一个不带 when）。
+  节点是故事往前走的主路：每一局都会来，但来了之后发生什么，由学生前面的所作所为决定。不同的场面要真的是不同的事（谁站出来、谁沉默、事情变好还是变僵），不是同一件事换个说法；
+  when 用学生常做的事（找过谁、说过什么、某人的信任高低），让几种场面和结果都常常出现，没有哪一种占到八成以上；前面做得好，这一场就可以是好事。
+- 结局 endings：3 个，{id, label, when, summary, mood}，最后一个不带 when；label 是这个结局自己的名字（画面里的一样东西或一句话），不写基调；mood 是基调：bright 皆大欢喜 / mixed 有得有失 / heavy 遗憾。不强求有 bright；写了就要合理：一定有 when，文字里的和好、解决，都能从前面发生的事里找到来处；summary 写成一个有画面的场景，两三句。
 - 桌上的东西 props：3 到 4 件，{id, name, when 可选, text}，text 是第一人称看到的样子，让人记得住的具体物件。
 - 课前课后题 survey：2 道，{id, text（一段情境 + 一个问题）, options: [{id: a, text}, ...]（4 个选项，没有标准答案）}。
 - 未决事项 open_items：{when, text}，2 到 3 条。
@@ -34,7 +36,7 @@ pub const FORMAT: &str = r#"情景数据格式（JSON）：
   say 里写到的人每次都会开口。条件（when）里判断不了玩家找的是谁：想让被找的人自己回应，就给每个可能的对象各写一条带 target 的素材
   （例如 invite_a、invite_c，各自 target 写那个角色、只写他自己的台词）；不带 target 的兜底只写旁白或所有人都合适的反应。"#;
 
-pub const RULES: &str = "写作要求：面向东亚中学生的校园社交情景，第一人称体验；人物有各自的难处，没有坏人；不说教、不评价对错；不出现自伤、暴力、恋爱、真实学校或真实人物；\
+pub const RULES: &str = "写作要求：校园社交情景，第一人称体验；人物有各自的难处，没有坏人；不说教、不评价对错；不出现自伤、暴力、真实学校或真实人物；\
 台词口语、短、像真人说话；旁白只写看到听到的，不预告后果；不出现“节点”“数值”这类词。";
 
 /// 让故事被记住的写法。初稿和作者助手共用。
@@ -45,19 +47,63 @@ pub const PRO_FORMAT: &str = "Pro（多 Agent：每个人物自己行动）用�
 - 顶层 acts：人物不需要玩家推动、自己会做的事，每条 {id, by: 角色id, label: 第三人称短句, when: 条件, effects: [效果], trace: 主角当时看得到的痕迹（第二人称旁白；不写表示当时看不到）, thought: 做这件事时心里想的, weight: 倾向，默认 1}。\n\
 - 条件里可以写 bond.A.B（两个角色之间的亲疏）。";
 
+/// Standard 和 Pro 都有的：学生说过的话，后来有没有做到。
+pub const PROMISE_FORMAT: &str = "约定（Standard 和 Pro 用，可选）：顶层 promises，学生可以答应别人的事，每条：\n\
+{id: 英文小写下划线, to: 答应的是谁（角色 id）, text: 答应了什么（短句，接在“你答应过江禾：”后面读得通，那个人用名字或他 / 她，不用“你”）, when: 条件，什么时候说得上这件事, \
+keep: [{card: 行动卡 id, target: 对象 id, to: 告诉谁}] 做了其中任何一件就算做到, avoid: [同样的格式] 做了其中任何一件就算没做到, \
+void: 条件，成立之后做不做都没有意义了, kept: 做到之后学生看到的一小段, broken: 没做到时看到的一小段, late: 事情赶在前面、来不及时看到的一小段}\n\
+- keep 和 avoid 只写一个：答应去做一件事写 keep，答应不做一件事（例如不说出去）写 avoid。target、to 不写表示任意，尽量写明。无目标的卡不能写 target；只有“还要指定告诉谁”的卡才能写 to。\n\
+- 行动必须正好就是答应的那件事，用现有的行动卡做得出来。写了 keep 一定要写 late；关键场面会让这件事失去意义时写 void，例如 node.节点id。写 avoid 的不用写 void 和 late：到时候没说出去，就是守住了。\n\
+- 程序只看得出做没做，看不出先后：不要写“在……之前先……”“先……再……”这种约定。\n\
+- when 最好用 seen.素材id：那个人刚在这条素材里流露出这个意思，学生才说得出“我帮你”“我不会说的”。\n\
+- 关键场面一定照常发生，约定改变不了它；后果只有一种，就是那个人对学生的信任加一或减一，由程序结算，不写 effects。\n\
+- kept、broken、late 各写那个人一个具体的动作，最多带一句话，像这件事留在了心里。只说这件约定本身：不断定学生做了别的什么（例如“你直接去问别人了？”），不编别人后来做了什么（例如“他已经自己去问了”），不替关键场面、结局下结论，不说教、不责备、不点明道理；\
+它们可能在答应之后的任何一节课出现，所以不写具体时间，也不假设别的事已经发生或还没发生。";
+
 pub const CRAFT: &str = "让故事有记忆点、有感染力的写法：\n\
 1. 一件贯穿全章的具体物件（放进“桌上的东西”）：开头就在，结局里再出现，意思已经变了。\n\
 2. 埋伏与回响：第 1 节课一句不起眼的台词或一个细节，到第 3 节课或结局才让人明白它的意思。\n\
 3. 每个人物一个反差：表面一套、底下一套（嘴硬但一直在做、热心却怕被看见），用动作和半句话表现，不用旁白解释。\n\
 4. 一个转折时刻：学生得知某件事之后，之前看到的一切换了意思。它来自信任换来的私下谈话，而不是旁白交代。\n\
-5. 有代价的选择：每个结局都得到一些、失去一些；失去的要具体——一个人、一个位置、一句没说出口的话。\n\
+5. 结局是自己挣来的：好结果看得出来自学生前面做过的事，来得合情合理：谁先松了口、哪件事说开了，前面都有过；没解决的事可以还留着，不一笔带过。不必凑一个圆满的，也不必为了深刻硬留遗憾；有遗憾的结局，失去的要具体，也来自前面做过或没做的事。\n\
 6. 结局落在一个画面上：不写总结和评价，写一个镜头（谁在哪、手里拿着什么、说了或没说哪句话）。\n\
 7. 台词短，有潜台词，不直接说情绪；沉默、停顿、没说完的话比解释有力。\n\
 8. 至少一句会被记住的话：学生下课后可能会复述的那一句，放在转折或结局附近。\n\
 这些都只在故事里发生，不说教、不点明道理。";
 
-pub fn system() -> String {
-    format!("你是校园社交情景的编剧，按给定格式输出一个 json 对象。\n{FORMAT}\n{RULES}\n{CRAFT}")
+/// 给谁玩、写不写敏感题材。由作者在生成时选，写进情景里，之后每一步都照它来。
+#[derive(Debug, Clone, Default)]
+pub struct Kind {
+    pub stage: Stage,
+    pub topics: Vec<Topic>,
+}
+
+impl Kind {
+    pub fn of(v: &Value) -> Kind {
+        let get = |k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+        Kind { stage: serde_json::from_value(get("stage")).unwrap_or_default(), topics: serde_json::from_value(get("topics")).unwrap_or_default() }
+    }
+    /// 界面和外部工具传来的写法；说不通的组合直接退回。
+    pub fn parse(stage: &str, topics: &[String]) -> Result<Kind, String> {
+        let stage = match stage.trim() {
+            "" | "k12" => Stage::K12,
+            "college" => Stage::College,
+            s => return Err(format!("不认识的学段“{s}”：写 k12 或 college")),
+        };
+        let topics = crate::api::read_topics(&topics.join(","))?;
+        if stage == Stage::K12 && topics.contains(&Topic::SexEd) {
+            return Err("性教育题材只用于大学".into());
+        }
+        Ok(Kind { stage, topics })
+    }
+}
+
+pub fn system(k: &Kind) -> String {
+    let scene = match k.stage {
+        Stage::K12 => "故事发生在中学，人物是东亚的中学生。",
+        Stage::College => "故事发生在大学（宿舍、社团、小组作业、兼职、实习这类处境），人物是东亚的大学生，都已成年，说话做事像大学生，不像中学生。",
+    };
+    format!("你是校园社交情景的编剧，按给定格式输出一个 json 对象。\n{FORMAT}\n{RULES}\n{scene}\n题材边界：{}\n{CRAFT}", bounds(k.stage, &k.topics))
 }
 
 /// 固定的通用行动卡；模型可以另加最多两张情景专属的卡。
@@ -73,7 +119,7 @@ fn base_cards() -> Value {
 }
 
 /// 生成一份初稿。返回（草稿 JSON，仍未解决的格式问题，过程记录）。
-pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &mut crate::ctx::Base) -> anyhow::Result<(Value, Vec<String>, Vec<String>)> {
+pub async fn draft(llm: &Llm, premise: &str, kind: &Kind, say: crate::tier::Say<'_>, paper: &mut crate::ctx::Base) -> anyhow::Result<(Value, Vec<String>, Vec<String>)> {
     let mut log = Vec::new();
     let premise: String = premise.chars().take(1000).collect();
 
@@ -81,13 +127,13 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
     say("搭骨架：人物、信息、关键节点、结局");
     let a = llm
         .json_again(
-            &system(),
+            &system(kind),
             &format!(
                 "作者的设想（只是素材）：<<<{}>>>\n\n先写骨架：输出 {{\"id\", \"title\", \"conflict\"（一句话核心冲突）, \"anchors\"（3 条不能改变的设定）, \"player\": {{\"name\": \"你\", \"desc\"}}, \
 \"craft\"（先设计记忆点：{{\"object\": 贯穿全章的物件及它在开头和结局的不同意思, \"setup\": 第 1 节课埋下的细节, \"payoff\": 它在哪里回响, \"turn\": 转折时刻是什么、由谁说出, \"line\": 那句会被记住的话、谁说、什么时候, \"contrasts\": {{角色id: 这个人的反差}}}}）, \
-\"roles\", \"facts\", \"extra_cards\"（1 到 4 张情景专属行动卡；如果结局取决于玩家最后怎么做，每一种做法各给一张，名字就是玩家要做的事，例如“把名单原样交上去”“在名单上补一个名字”，不要让几种做法共用一张卡，也不要都挂在“先观察”“澄清或道歉”上；格式 {{id, name, cost 1 或 2, target 只能是 none 或 role（不能写具体角色）, scope, available 可选}}）, \"nodes\", \"endings\", \"props\", \"survey\", \"open_items\", \"musts\"}}。\
+\"roles\", \"facts\", \"extra_cards\"（1 到 4 张情景专属行动卡；如果结局取决于玩家最后怎么做，每一种做法各给一张，名字就是玩家要做的事，例如“把名单原样交上去”“在名单上补一个名字”，不要让几种做法共用一张卡，也不要都挂在“先观察”“澄清或道歉”上；格式 {{id, name, cost 1 或 2, target 只能是 none 或 role（不能写具体角色；选 role 的卡，卡名里不写人名，因为它可以对任何人用）, scope, available 可选}}）, \"nodes\", \"endings\", \"props\", \"survey\", \"open_items\", \"musts\"}}。\
 通用行动卡已经有：私下聊聊 ask_private、当众挑明 call_out、公开说出 relay_public、私下告诉 tell_private、澄清或道歉 apologize（当众挑明后出现，会设置 flag.called_out 的反应要你在后面写）、先观察 observe。\
-结局和落地状态的条件只能用后面事件素材会设置的标记、信任、进度和信息。关键节点每一局都会发生，只带来处境：不要让它的 effects 设置代表玩家做了什么的标记，结局也不能要求“没有”节点设置的标记。每个结局都要有一种玩法自然走得到。",
+结局和落地状态的条件只能用后面事件素材会设置的标记、信任、进度和信息。关键节点每一局都会发生，只带来处境：不要让它的 effects 设置代表玩家做了什么的标记，结局也不能要求“没有”节点设置的标记。每个结局都要有一种玩法自然走得到；如果有皆大欢喜的，它的条件要正好是画面里那些事的起因。",
                 premise.replace(">>>", "")
             ),
             8000,
@@ -106,6 +152,12 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
         "nodes": a["nodes"], "endings": a["endings"], "props": a["props"], "survey": a["survey"], "open_items": a["open_items"], "musts": if a["musts"].is_array() { a["musts"].clone() } else { json!([]) },
         "storylets": []
     });
+    if kind.stage == Stage::College {
+        sc["stage"] = json!(kind.stage);
+    }
+    if !kind.topics.is_empty() {
+        sc["topics"] = json!(kind.topics);
+    }
     if let (Some(cards), Some(extra)) = (sc["cards"].as_array_mut(), a["extra_cards"].as_array()) {
         cards.extend(extra.iter().take(4).cloned());
     }
@@ -128,7 +180,7 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
         let done: Vec<&str> = all.iter().filter_map(|x: &Value| x["id"].as_str()).collect();
         let b = llm
             .json_again(
-                &system(),
+                &system(kind),
                 &format!(
                     "这是已经写好的情景骨架：\n{skeleton}\n\n记忆点设计（要在事件素材里落实：埋伏写进第 1 节课能遇到的台词或旁白，转折写进信任够了以后的私下谈话，那句话原样写进台词）：{craft}\n\n现在写事件素材，输出 {{\"storylets\": [...]}}。\n{batch}\n{common}\n已有的事件素材 id：{}",
                     done.join(", ")
@@ -152,7 +204,7 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
     // 必经体验的结构（有没有、有没有兜底场面、兜底管不管用）和格式一起把关
     let strict = |v: &Value| -> Vec<String> {
         let e = problems(v);
-        if e.is_empty() { crate::musts::gaps(v) } else { e }
+        if e.is_empty() { crate::musts::gaps(v).into_iter().chain(crate::outcome::gaps(v)).collect() } else { e }
     };
     let mut errs = strict(&sc);
     for round in 1..=3 {
@@ -162,6 +214,7 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
         log.push(format!("第 {round} 轮格式修正：{} 处问题", errs.len()));
         if let Some(mut c) = repair(llm, paper, &sc, &errs, &mut log).await {
             normalize(&mut c);
+            crate::canon::keep_late(&sc, &mut c, &mut log);
             mend(&mut c, &mut log);
             drop_shadowed(&mut c, &mut log);
             crate::musts::face(&mut c, &mut log);
@@ -201,6 +254,7 @@ pub async fn draft(llm: &Llm, premise: &str, say: crate::tier::Say<'_>, paper: &
             let top: Vec<String> = if round > 4 { stuck } else { warns.iter().take(8).cloned().collect() };
             let Some(mut c) = repair(llm, paper, &sc, &top, &mut log).await else { continue };
             normalize(&mut c);
+            crate::canon::keep_late(&sc, &mut c, &mut log);
             mend(&mut c, &mut log);
             salvage(&sc, &mut c, &mut log);
             drop_shadowed(&mut c, &mut log);
@@ -251,10 +305,25 @@ pub fn normalize(v: &mut Value) {
     fn walk(v: &mut Value, in_inform: bool) {
         match v {
             Value::Object(m) => {
+                // 列表写成空值，等于没写
+                m.retain(|k, x| !(x.is_null() && LISTS.contains(&k.as_str())));
                 for (k, x) in m.iter_mut() {
                     let wrap = (LISTS.contains(&k.as_str()) || (in_inform && k == "to")) && !x.is_array() && !x.is_null();
+                    // 台词上的 keep 是真假值，约定里的 keep 是一组行动
+                    let wrap = wrap || (matches!(k.as_str(), "keep" | "avoid") && x.is_object());
                     if wrap {
                         *x = Value::Array(vec![x.take()]);
+                    }
+                    // 结局的基调写成中文或别的词：认得出就换成规定的写法，认不出就当没标
+                    if k == "mood" {
+                        let s = x.as_str().unwrap_or("").to_lowercase();
+                        let has = |ks: &[&str]| ks.iter().any(|k| s.contains(k));
+                        *x = match () {
+                            _ if has(&["bright", "圆满", "欢喜"]) => Value::from("bright"),
+                            _ if has(&["mixed", "有得有失"]) => Value::from("mixed"),
+                            _ if has(&["heavy", "遗憾"]) => Value::from("heavy"),
+                            _ => Value::Null,
+                        };
                     }
                     // 整数字段给了小数或数字字符串：取整
                     if INTS.contains(&k.as_str()) {
@@ -296,11 +365,12 @@ async fn repair(llm: &Llm, paper: &mut crate::ctx::Base, sc: &Value, issues: &[S
 upsert 里的条目按 id 合并到同 id 的原条目（只需写要改的字段，字段写 null 表示删除），没有同 id 的就作为新条目（新条目要写全）；不要把没改的条目抄一遍。没有 id 的字段（如 open_items、anchors、player）用 set 整体替换。保持人物、故事和文字风格不变，只做让问题消失所需的最小修改。\
 先解决排在前面的根因：条件里用到但没人设置的标记，要在合适的事件素材 effects 里加上 {{\"flag\": 名字}}；到不了的结局，照提示里的原因改：“试过有用”的可以直接照做；说玩家没得选的，要加卡（放进 upsert 的 cards）把选择分到不同的动作上；说标记太容易设上的，从多余的素材里去掉它。\
 “必经体验”的问题：不许改它的 text 和 when，也不许删（改了会被程序恢复）；照提示里的卡点，给不同的人或不同的行动补一条能设置同一信息、同一标记的素材，或者去掉卡住的前提；没有兜底场面就补 bring。\
+“演的都是同一种场面”“结果都是”的问题：改那个节点 presentations / landings 的 when，用学生常做的事来分；整组重写时把原有的文字一起带上。\
 “几乎只有一个结局”的问题：调整结局条件或补上能设置相关标记的事件素材，让不同玩法走向不同结局。\n问题：\n{}",
         paper.show(sc),
         issues.iter().take(30).cloned().collect::<Vec<_>>().join("\n"),
     );
-    match llm.json_again(&system(), &prompt, 8000, Duration::from_secs(240)).await {
+    match llm.json_again(&system(&Kind::of(sc)), &prompt, 8000, Duration::from_secs(240)).await {
         Ok(v) if v["upsert"].is_object() || v["remove"].is_object() || v["set"].is_object() => Some(merge(sc, &v)),
         Ok(_) => {
             log.push("修正结果格式不对，保留上一版".into());
@@ -334,7 +404,7 @@ pub fn merge(sc: &Value, v: &Value) -> Value {
     if let Some(m) = v["upsert"].as_object() {
         for (k, items) in m {
             // 可选的部分还没有时，先建一个空的，不然新增会被悄悄丢掉
-            if matches!(k.as_str(), "musts" | "acts" | "open_items" | "props" | "survey") && out[k.as_str()].is_null() {
+            if matches!(k.as_str(), "musts" | "acts" | "promises" | "open_items" | "props" | "survey") && out[k.as_str()].is_null() {
                 out[k.as_str()] = json!([]);
             }
             let (Some(arr), Some(items)) = (out.get_mut(k.as_str()).and_then(Value::as_array_mut), items.as_array()) else { continue };
@@ -367,7 +437,7 @@ pub fn playability(v: &Value) -> Vec<String> {
     let Ok(sc) = serde_json::from_value::<Scenario>(v.clone()) else { return vec![] };
     let lints: Vec<String> = crate::author::lint(&sc).into_iter().filter(|l| matches!(l.level, crate::author::Level::Warn)).map(|l| l.msg).collect();
     let s = crate::sim::simulate(&sc, 200, 7);
-    let f: Vec<String> = crate::sim::findings(&sc, &s).into_iter().filter(|f| f.warn).map(|f| f.msg).collect();
+    let f: Vec<String> = crate::sim::findings(&sc, &s).into_iter().filter(|f| f.warn || f.msg.contains("怎么做大多走到同一个结局")).map(|f| f.msg).collect();
     let (musts, f): (Vec<_>, Vec<_>) = f.into_iter().partition(|m| m.starts_with("必经体验"));
     let mut out = musts;
     let (endings, rest): (Vec<_>, Vec<_>) = f.into_iter().partition(|m| m.starts_with("结局"));
@@ -420,7 +490,7 @@ fn blocker(sc: &Scenario, st: &Storylet) -> Option<String> {
 }
 
 /// 可玩性分数，越低越好。按实际程度算，修好一半也看得出进步。
-fn score(v: &Value) -> usize {
+pub fn score(v: &Value) -> usize {
     let Ok(sc) = serde_json::from_value::<Scenario>(v.clone()) else { return usize::MAX };
     let s = crate::sim::simulate(&sc, 100, 7);
     let lints = crate::author::lint(&sc).into_iter().filter(|l| matches!(l.level, crate::author::Level::Warn)).map(|l| l.msg);
@@ -442,7 +512,8 @@ fn score(v: &Value) -> usize {
         (top * 100.0 / all - 60.0).max(0.0) / 5.0
     }).sum();
     let rare = crate::reach::penalty(sc.endings.iter().map(|e| s.endings.get(&e.id).copied().unwrap_or(0) as f64 * 100.0 / s.runs.max(1) as f64));
-    fixed + skew.round() as usize + rare + crate::musts::penalty(&sc, &s)
+    let crowd = s.endings.values().map(|n| (*n as f64 * 100.0 / s.runs.max(1) as f64 - crate::outcome::CROWD).max(0.0) / 2.0).sum::<f64>();
+    fixed + (skew + crowd).round() as usize + rare + crate::musts::penalty(&sc, &s)
 }
 
 /// 修正里写坏的条目单独退回原样，好的留下，不因为一处写坏就整批作废。
@@ -454,9 +525,9 @@ pub fn salvage(old: &Value, new: &mut Value, log: &mut Vec<String>) {
             break;
         }
         let mut hit = false;
-        for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "acts", "musts"] {
+        for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "acts", "musts", "promises"] {
             let before = old[k].as_array().cloned().unwrap_or_default();
-            let Some(arr) = new[k].as_array_mut() else { continue };
+            let Some(arr) = new.get_mut(k).and_then(Value::as_array_mut) else { continue };
             let mut i = 0;
             while i < arr.len() {
                 let id = arr[i]["id"].as_str().unwrap_or("").to_string();
@@ -487,9 +558,101 @@ pub fn salvage(old: &Value, new: &mut Value, log: &mut Vec<String>) {
 
 /// 结局的门槛和先后由程序试着调。
 fn tune(v: &mut Value, log: &mut Vec<String>) {
+    let said = crate::outcome::tune(v);
+    if !said.is_empty() {
+        log.push(format!("程序调整关键场面：{}", said.join("；")));
+    }
     let said = crate::reach::tune(v);
     if !said.is_empty() {
         log.push(format!("程序调整结局条件：{}", said.join("；")));
+    }
+    spread(v, false, log);
+}
+
+/// 中文里成对的英文引号换成中文引号。
+pub fn quotes(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            for q in ['\'', '"'] {
+                if s.matches(q).count() >= 2 && s.matches(q).count() % 2 == 0 && s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+                    let mut open = false;
+                    *s = s.chars().map(|c| if c == q { open = !open; if open { '“' } else { '”' } } else { c }).collect();
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(quotes),
+        Value::Object(o) => o.values_mut().for_each(quotes),
+        _ => {}
+    }
+}
+
+/// 没有任何地方会设置的标记，永远是“没有”：条件里多余的“或它”“且没有它”去掉，意思不变。
+pub fn unhang(v: &mut Value, log: &mut Vec<String>) {
+    let Ok(sc) = serde_json::from_value::<Scenario>(v.clone()) else { return };
+    let flags: Vec<String> = crate::author::lint(&sc).into_iter().filter(|l| l.msg.contains("没有任何效果会设置它")).filter_map(|l| Some(l.msg.split("flag.").nth(1)?.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()?.to_string())).collect();
+    if flags.is_empty() {
+        return;
+    }
+    let old = v.clone();
+    conds(v, &mut |t| {
+        if t.contains('(') {
+            return;
+        }
+        for f in &flags {
+            let (yes, no) = (format!("flag.{f}"), format!("not flag.{f}"));
+            let ors: Vec<String> = t.split(" or ").map(|p| p.split(" and ").filter(|x| x.trim() != no).collect::<Vec<_>>().join(" and ")).collect();
+            let keep: Vec<&String> = ors.iter().filter(|p| !p.split(" and ").any(|x| x.trim() == yes)).collect();
+            // 全都靠它、或去掉之后成了永远成立的，就不动，留给作者看
+            if !keep.is_empty() && ors.iter().all(|p| !p.is_empty()) {
+                *t = keep.into_iter().cloned().collect::<Vec<_>>().join(" or ");
+            }
+        }
+    });
+    if *v != old {
+        log.push(format!("去掉条件里没人设置的标记：{}", flags.join("、")));
+    }
+}
+
+/// 不用模型、程序就能做的整理：引号、碰不到的素材、结局的分布。
+pub fn tidy(v: &mut Value, pro: bool, log: &mut Vec<String>) {
+    quotes(v);
+    unhang(v, log);
+    prune(v, log);
+    spread(v, pro, log);
+}
+
+/// 怎么玩都碰不到的事件素材，最后清掉。别处的条件提到它的留着，清掉后问题变多的也留着。
+pub fn prune(v: &mut Value, log: &mut Vec<String>) {
+    let Ok(sc) = serde_json::from_value::<Scenario>(v.clone()) else { return };
+    let s = crate::sim::simulate(&sc, 400, 7);
+    let pro = crate::sim::simulate_mode(&sc, 100, 7, true);
+    let mut gone = Vec::new();
+    for st in sc.storylets.iter().filter(|x| !s.storylets.contains_key(&x.id) && !pro.storylets.contains_key(&x.id)) {
+        if crate::sim::seek(&sc, &st.id, 300).is_some() {
+            continue;
+        }
+        let mut c = v.clone();
+        if let Some(a) = c["storylets"].as_array_mut() {
+            a.retain(|x| x["id"] != st.id.as_str());
+        }
+        let key = format!("seen.{}", st.id);
+        let text = c.to_string();
+        let named = text.match_indices(&key).any(|(i, _)| !text[i + key.len()..].starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_'));
+        if !named && problems(&c).len() <= problems(v).len() && crate::musts::gaps(&c).len() <= crate::musts::gaps(v).len() {
+            *v = c;
+            gone.push(st.id.clone());
+        }
+    }
+    if !gone.is_empty() {
+        log.push(format!("清掉 {} 条怎么玩都碰不到的事件素材：{}", gone.len(), gone.join("、")));
+    }
+}
+
+/// 结局扎堆的，程序在现有条件上分一分。
+pub fn spread(v: &mut Value, pro: bool, log: &mut Vec<String>) {
+    let said = crate::reach::spread(v, pro);
+    if !said.is_empty() {
+        log.push(format!("程序把结局分开一些：{}", said.join("；")));
     }
 }
 
@@ -637,6 +800,30 @@ pub fn mend(v: &mut Value, log: &mut Vec<String>) {
             n += 1;
         }
     });
+    // 卡名里写着某个人、却能对谁都用：没指明对象的素材就是只对这个人的
+    let named: Vec<(String, String)> = v["cards"].as_array().into_iter().flatten().filter(|c| c["target"] == "role").filter_map(|c| {
+        let name = c["name"].as_str()?;
+        let who: Vec<&str> = v["roles"].as_array()?.iter().filter(|r| r["name"].as_str().is_some_and(|n| !n.is_empty() && name.contains(n))).filter_map(|r| r["id"].as_str()).collect();
+        (who.len() == 1).then(|| Some((c["id"].as_str()?.to_string(), who[0].to_string())))?
+    }).collect();
+    for s in v["storylets"].as_array_mut().into_iter().flatten().filter(|s| s["target"].is_null()) {
+        if let Some((_, r)) = named.iter().find(|(c, _)| s["card"] == c.as_str()) {
+            s["target"] = json!(r);
+            n += 1;
+        }
+    }
+    // “他还不知道自己本来就知道的事”永远不成立：想说的是“还没告诉主角”
+    let held: Vec<String> = v["facts"].as_array().into_iter().flatten().flat_map(|f| f["known_by"].as_array().into_iter().flatten().filter_map(|r| Some((r.as_str().filter(|r| *r != "player")?, f["id"].as_str()?))).map(|(r, f)| format!("knows.{r}.{f}"))).collect();
+    conds(v, &mut |t| {
+        for h in &held {
+            let said = format!("not {h}");
+            while let Some(i) = t.match_indices(&said).map(|(i, _)| i).find(|i| !t[i + said.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')) {
+                let fact = h.splitn(3, '.').nth(2).unwrap_or_default();
+                t.replace_range(i..i + said.len(), &format!("not knows.player.{fact}"));
+                n += 1;
+            }
+        }
+    });
     // “所有人”展开成每个角色
     let roles: Vec<Value> = v["roles"].as_array().into_iter().flatten().map(|r| r["id"].clone()).collect();
     for f in v["facts"].as_array_mut().into_iter().flatten() {
@@ -668,7 +855,7 @@ fn conds(v: &mut Value, f: &mut dyn FnMut(&mut String)) {
         Value::Object(m) => {
             for (k, x) in m.iter_mut() {
                 match x {
-                    Value::String(t) if k == "when" || k == "available" => f(t),
+                    Value::String(t) if k == "when" || k == "available" || k == "void" => f(t),
                     Value::Array(a) if k == "required" => a.iter_mut().for_each(|y| if let Value::String(t) = y { f(t) }),
                     _ => conds(x, f),
                 }
@@ -696,6 +883,7 @@ fn replace_word(t: &str, from: &str, to: &str) -> String {
 
 /// 逐条试读，遇到不认识的字段就去掉（从外层往里找，去掉之后能往前走才算数）。
 fn strip_unknown(v: &mut Value) -> usize {
+    use crate::scenario::PromiseDef;
     fn each<T: serde::de::DeserializeOwned>(v: &mut Value, key: &str) -> usize {
         let mut n = 0;
         for x in v[key].as_array_mut().into_iter().flatten() {
@@ -730,7 +918,7 @@ fn strip_unknown(v: &mut Value) -> usize {
         }
     }
     each::<Role>(v, "roles") + each::<Fact>(v, "facts") + each::<Card>(v, "cards") + each::<Storylet>(v, "storylets") + each::<Node>(v, "nodes") + each::<Ending>(v, "endings")
-        + each::<Prop>(v, "props") + each::<Question>(v, "survey") + each::<OpenItem>(v, "open_items") + each::<Must>(v, "musts")
+        + each::<Prop>(v, "props") + each::<Question>(v, "survey") + each::<OpenItem>(v, "open_items") + each::<Must>(v, "musts") + each::<PromiseDef>(v, "promises")
 }
 
 /// 用引擎的同一套规则检查：先看能不能读成情景，再做语义校验。
@@ -775,6 +963,7 @@ fn locate(v: &Value) -> Vec<String> {
     each::<Must>(v, "musts", &mut out);
     each::<Prop>(v, "props", &mut out);
     each::<Question>(v, "survey", &mut out);
+    each::<PromiseDef>(v, "promises", &mut out);
     if serde_json::from_value::<Player>(v["player"].clone()).is_err() {
         out.push("数据结构：player 需要 name 和 desc".into());
     }
@@ -933,6 +1122,16 @@ mod normalize_tests {
         assert_eq!(v["facts"][0]["known_by"], json!(["A"]));
         assert_eq!(v["storylets"][0]["to"], json!("B"), "事件素材的 to 是单个接收者，不能包");
         assert_eq!(v["storylets"][0]["effects"][0]["inform"]["to"], json!(["present"]));
+    }
+
+    #[test]
+    fn a_person_cannot_be_unaware_of_what_he_knows_from_the_start() {
+        let mut v = json!({
+            "roles": [{ "id": "A" }], "facts": [{ "id": "x", "known_by": ["A"] }, { "id": "x2", "known_by": [] }],
+            "storylets": [{ "id": "s", "when": "not knows.A.x and not knows.A.x2" }]
+        });
+        mend(&mut v, &mut Vec::new());
+        assert_eq!(v["storylets"][0]["when"], "not knows.player.x and not knows.A.x2");
     }
 
     #[test]

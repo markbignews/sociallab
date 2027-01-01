@@ -117,7 +117,7 @@ pub(crate) fn note_sources(sc: &Scenario, w: &World, ev: &[engine::Event], got: 
             continue;
         }
         let bring = format!("bring:{}", m.id);
-        let st = ev.iter().filter_map(|e| e.storylet.as_deref()).find(|x| !x.starts_with("bring:"));
+        let st = ev.iter().filter_map(|e| e.storylet.as_deref()).find(|x| !x.starts_with("bring:") && !x.starts_with("promise:"));
         let node = ev.iter().find_map(|e| e.node.as_deref());
         let src = if ev.iter().any(|e| e.storylet.as_deref() == Some(&bring)) {
             "bring".to_string()

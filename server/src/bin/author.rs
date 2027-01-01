@@ -5,7 +5,9 @@
 //!   cargo run --release --bin author -- serve      # 图形化编辑界面 http://127.0.0.1:8788
 //!
 //! check：格式校验 + 静态检查 + 一轮快速模拟，只列出问题。
+//! clash：冲突模拟，专门让约定去撞节点，看收不收得了场（规则，不调用模型）。
 //! sim：完整的多局模拟报告（结局分布、落地状态、事件素材覆盖、卡牌使用率）。
+//! equip：把情景补成 standard 或 pro，写到另一个文件（会调用模型；和界面上的“生成”是同一套流程）。
 //! serve：本机的图形化编辑界面（表单编辑 + 故事线预览）。只监听 127.0.0.1，与学生端服务分开。
 //! 有“必须修”的问题时退出码为 1。
 
@@ -16,7 +18,7 @@ use yuyu_server::scenario::load_file;
 use yuyu_server::sim::{findings, simulate, Style, Summary};
 
 fn usage() -> ExitCode {
-    eprintln!("用法：author check <情景.yaml>\n      author sim <情景.yaml> [--runs 每种风格局数] [--seed 种子]\n      author serve\n      author ping     # 发一次模型请求，检查密钥、地址、模型名\n      author mcp      # MCP 服务（标准输入输出），供 Codex、Claude Code 等接入\n      author pro <情景.yaml> [--runs 局数] [--seed 种子] [--out 目录]   # 用模型人物完整跑几局（会调用模型）");
+    eprintln!("用法：author check <情景.yaml>\n      author sim <情景.yaml> [--runs 每种风格局数] [--seed 种子]\n      author clash <情景.yaml> [--runs 每种玩家局数] [--seed 种子]   # 约定与节点的冲突模拟\n      author equip <情景.yaml> --tier standard|pro --out <新文件.yaml>\n      author tidy <情景.yaml> --out <新文件.yaml> [--endings]   # 整理：引号、碰不到的素材、结局分布；--endings 请模型核对圆满结局\n      author pull <情景.yaml>   # 每对人的亲疏、每件人物会做的事，改掉之后故事变多少\n      author serve\n      author ping     # 发一次模型请求，检查密钥、地址、模型名\n      author mcp      # MCP 服务（标准输入输出），供 Codex、Claude Code 等接入\n      author pro <情景.yaml> [--runs 局数] [--seed 种子] [--out 目录]   # 用模型人物完整跑几局（会调用模型）");
     ExitCode::from(2)
 }
 
@@ -40,6 +42,73 @@ fn ping() -> ExitCode {
     }
 }
 
+/// 生成流程最后的整理，单独跑一遍；--endings 另请模型核对圆满的结局来得合不合理。不覆盖原文件。
+fn tidy(args: &[String]) -> ExitCode {
+    let Some(out) = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)) else { return usage() };
+    if std::path::Path::new(out).exists() {
+        println!("✗ {out} 已经存在，换一个文件名");
+        return ExitCode::from(1);
+    }
+    let r = load_file(&PathBuf::from(&args[0])).map_err(|e| e.to_string()).and_then(|sc| {
+        let (pro, mut log) = (yuyu_server::tier::missing(&sc, yuyu_server::tier::Tier::Pro).is_empty(), Vec::new());
+        let mut v = serde_json::to_value(&sc).map_err(|e| e.to_string())?;
+        yuyu_server::draft::tidy(&mut v, pro, &mut log);
+        if args.iter().any(|a| a == "--endings") {
+            let llm = yuyu_server::llm::Llm::from_env().ok_or("没有模型密钥")?;
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(yuyu_server::earned::mend(&llm, &mut v, &mut log, &mut Default::default()));
+        }
+        log.iter().for_each(|l| println!("{l}"));
+        let s = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        std::fs::write(out, yuyu_server::scenario::to_yaml(&s)?).map_err(|e| e.to_string())
+    });
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            println!("✗ {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// 补成指定版本。不覆盖原文件。
+fn equip(args: &[String]) -> ExitCode {
+    use yuyu_server::tier::{equip, Tier};
+    let opt = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1));
+    let (Some(file), Some(tier), Some(out)) = (args.first(), opt("--tier").and_then(|t| Tier::parse(t)), opt("--out")) else { return usage() };
+    if std::path::Path::new(out).exists() {
+        println!("✗ {out} 已经存在，换一个文件名");
+        return ExitCode::from(1);
+    }
+    let sc = match load_file(&PathBuf::from(file)) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("✗ {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(llm) = yuyu_server::llm::Llm::from_env() else {
+        println!("✗ 没有模型密钥");
+        return ExitCode::from(1);
+    };
+    let mut v = serde_json::to_value(&sc).expect("情景可以转成 JSON");
+    let (before, mut log) = (yuyu_server::llm::used(), Vec::new());
+    let rt = tokio::runtime::Runtime::new().expect("tokio");
+    let left = rt.block_on(equip(&llm, &mut v, tier, &mut log, &|m| println!("… {m}"), &mut Default::default()));
+    for l in log.iter().chain(&yuyu_server::llm::used_since(&before)) {
+        println!("{l}");
+    }
+    let done = serde_json::from_value(v).map_err(|e| e.to_string()).and_then(|s| yuyu_server::scenario::to_yaml(&s)).and_then(|y| std::fs::write(out, y).map_err(|e| e.to_string()));
+    match done {
+        Ok(()) if left.is_empty() => ExitCode::SUCCESS,
+        Ok(()) => ExitCode::from(1),
+        Err(e) => {
+            println!("✗ 没有保存：{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn pct(n: usize, d: usize) -> String {
     format!("{:5.1}%", if d == 0 { 0.0 } else { n as f64 * 100.0 / d as f64 })
 }
@@ -51,6 +120,12 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("ping") {
         return ping();
+    }
+    if args.first().map(String::as_str) == Some("tidy") && args.len() > 1 {
+        return tidy(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("equip") {
+        return equip(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("mcp") {
         return mcp::run();
@@ -134,8 +209,60 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        "clash" => print_clash(&sc, runs, seed),
+        // 每个条件单独改掉，故事变多少
+        "pull" => {
+            yuyu_server::weave::pulls(&sc).iter().for_each(|p| println!("{:>3.0}  {}", p.most(), p.say()));
+            ExitCode::SUCCESS
+        }
         _ => usage(),
     }
+}
+
+/// 有一条规矩被破坏就算不通过。
+fn print_clash(sc: &yuyu_server::scenario::Scenario, runs: usize, seed: u64) -> ExitCode {
+    use yuyu_server::clash::{simulate, stress, Tally};
+    use yuyu_server::promise::{touches, Outcome};
+    if sc.promises.is_empty() {
+        println!("这个情景没有写约定，只用随机编的约定检查规矩。");
+    }
+    let mut bad: Vec<String> = Vec::new();
+    for pro in [false, true].into_iter().filter(|_| !sc.promises.is_empty()) {
+        println!("\n{}，每种玩家 {runs} 局（每局都与“同样行动、没有约定”对照）", if pro { "人物会自己行动（Pro）" } else { "Standard" });
+        for (f, t) in simulate(sc, runs, seed, pro) {
+            let o = |k| t.outcomes.get(&k).copied().unwrap_or(0);
+            println!("  {}：约定 {} 件（做到 {}，没做到 {}，来不及 {}），给关键场面让路 {} 次", f.name(), t.made, o(Outcome::Kept), o(Outcome::Broken), o(Outcome::Void), t.yielded);
+            println!(
+                "      因约定而变：结局 {}，节点结果 {}，节点时间 {}，漏掉必经体验 {}；结局分布最多偏 {:.1} 个百分点；违反规矩 {} 处",
+                pct(t.ending_flips, t.runs).trim(), pct(t.landing_flips, t.runs).trim(), pct(t.timing_flips, t.runs).trim(), pct(t.musts_lost, t.runs).trim(), t.drift(), t.broken_rules.len()
+            );
+            for e in &sc.endings {
+                print!("      {} {} → {}", e.label, pct(*t.base.get(&e.id).unwrap_or(&0), t.runs).trim(), pct(*t.endings.get(&e.id).unwrap_or(&0), t.runs).trim());
+            }
+            println!();
+            bad.extend(t.broken_rules);
+        }
+    }
+    let sets = (runs / 10).max(20);
+    for pro in [false, true] {
+        let t: Tally = stress(sc, sets, 10, seed, pro);
+        println!("\n随机编的约定{}：{} 套，共 {} 局，约定 {} 件，违反规矩 {} 处", if pro { "（Pro）" } else { "" }, sets, t.runs, t.made, t.broken_rules.len());
+        bad.extend(t.broken_rules);
+    }
+    let touch = touches(sc);
+    if !touch.is_empty() {
+        println!("\n约定能影响到的主线（经由当事人的信任）");
+        for (r, v) in touch {
+            println!("  {}：{}", sc.role(&r).map_or(r.as_str(), |x| x.name.as_str()), v.join("；"));
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    for b in &bad {
+        println!("  ⚠ {b}");
+    }
+    println!("\n{}", if bad.is_empty() { "✓ 每一局都收住了" } else { "✗ 有收不住的情况" });
+    if bad.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
 fn print_sim(sc: &yuyu_server::scenario::Scenario, s: &Summary) {
@@ -228,6 +355,10 @@ mod serve {
         let rt = tokio::runtime::Runtime::new().expect("tokio");
         rt.block_on(async {
             let addr = std::env::var("YUYU_AUTHOR_ADDR").unwrap_or_else(|_| "127.0.0.1:8788".into());
+            if let Err(e) = edition() {
+                eprintln!("{e}");
+                return ExitCode::from(1);
+            }
             let web = root().join("author-web");
             let app = Router::new()
                 .route("/api/files", get(files))
@@ -239,6 +370,16 @@ mod serve {
                 .route("/api/make", post(make_start).get(make_poll))
                 .route("/api/make/stop", post(make_stop))
                 .route("/api/agent", post(agent_turn))
+                .route("/api/edition", get(edition_info))
+                .merge(
+                    Router::new()
+                        .route("/api/lab/factors", post(lab_factors))
+                        .route("/api/lab/compare", post(lab_compare))
+                        .route("/api/lab/export", post(lab_export))
+                        .route("/api/lab/group", post(lab_group))
+                        .route("/api/lab/play", post(lab_play).get(lab_poll))
+                        .route_layer(axum::middleware::from_fn(pro_only)),
+                )
                 .fallback_service(ServeDir::new(web));
             let listener = match tokio::net::TcpListener::bind(&addr).await {
                 Ok(l) => l,
@@ -356,6 +497,12 @@ mod serve {
         tier: String,
         #[serde(default)]
         premise: String,
+        /// k12（默认）/ college
+        #[serde(default)]
+        stage: String,
+        /// romance / sex_ed，默认都不写
+        #[serde(default)]
+        topics: Vec<String>,
         /// 给了就是把这份情景补成指定版本，不给就是从设想新写
         scenario: Option<Value>,
     }
@@ -363,6 +510,10 @@ mod serve {
         use yuyu_server::tier::{self, Tier};
         let no = |m: &str| Json(json!({ "ok": false, "message": m }));
         let Some(t) = Tier::parse(&req.tier) else { return no("先选一个版本") };
+        let kind = match yuyu_server::draft::Kind::parse(&req.stage, &req.topics) {
+            Ok(k) => k,
+            Err(e) => return no(&e),
+        };
         let Some(llm) = yuyu_server::llm::Llm::from_env() else { return no("没有模型密钥，无法生成") };
         match &req.scenario {
             None if req.premise.trim().chars().count() < 10 => return no("写一两句：谁、在哪、因为什么事卡住了"),
@@ -394,7 +545,7 @@ mod serve {
                         json!({ "ok": true, "scenario": v, "errors": [], "log": log, "missing": missing })
                     }
                 }
-                None => match tier::make(&llm, &req.premise, t, &say).await {
+                None => match tier::make(&llm, &req.premise, &kind, t, &say).await {
                     Ok((v, errors, log, missing)) => json!({ "ok": true, "scenario": v, "errors": errors, "log": log, "missing": missing }),
                     Err(e) => json!({ "ok": false, "message": format!("生成失败：{e}") }),
                 },
@@ -423,6 +574,149 @@ mod serve {
     async fn make_stop(Json(q): Json<JobQ>) -> Json<Value> {
         with_job(&q.job, |j| j.task.as_ref().map(|t| t.abort()));
         Json(json!({ "ok": true }))
+    }
+
+    // ───────── 实验台 ─────────
+    #[derive(Deserialize)]
+    struct LabReq {
+        scenario: Value,
+        #[serde(default)]
+        factor: String,
+        #[serde(default)]
+        values: Vec<String>,
+        #[serde(default)]
+        runs: usize,
+        #[serde(default)]
+        seed: u64,
+        /// 演一局：人物由模型决定
+        #[serde(default)]
+        free: bool,
+    }
+
+    /// 这份 YUYU Social Studio 随哪个版本提供。研究功能只随 Pro 开放。
+    pub(crate) fn edition() -> Result<yuyu_server::tier::Tier, String> {
+        match std::env::var("YUYU_STUDIO_EDITION") {
+            Ok(v) if !v.trim().is_empty() => yuyu_server::tier::Tier::parse(v.trim()).ok_or_else(|| format!("YUYU_STUDIO_EDITION 写的是“{v}”：可以写 lite、standard、pro")),
+            _ => Ok(yuyu_server::tier::Tier::Pro),
+        }
+    }
+    pub(crate) fn research() -> bool {
+        edition() == Ok(yuyu_server::tier::Tier::Pro)
+    }
+    pub(crate) const PRO_ONLY: &str = "研究功能只随 Pro 提供";
+    async fn edition_info() -> Json<Value> {
+        Json(json!({ "research": research() }))
+    }
+    async fn pro_only(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        if research() { next.run(req).await } else { (axum::http::StatusCode::FORBIDDEN, no(PRO_ONLY)).into_response() }
+    }
+
+    fn lab_scenario(v: Value) -> Result<Scenario, String> {
+        let sc: Scenario = serde_json::from_value(v).map_err(|e| format!("数据不完整：{e}"))?;
+        let errs = sc.validate();
+        if errs.is_empty() { Ok(sc) } else { Err(format!("还有 {} 处格式问题，先修好", errs.len())) }
+    }
+    fn no(m: impl Into<String>) -> Json<Value> {
+        Json(json!({ "ok": false, "message": m.into() }))
+    }
+    async fn lab_run(req: LabReq) -> Result<(Scenario, yuyu_server::lab::Trial), String> {
+        let sc = lab_scenario(req.scenario)?;
+        tokio::task::spawn_blocking(move || {
+            let t = yuyu_server::lab::run(&sc, &req.factor, &req.values, (req.runs / 5).clamp(4, 200), req.seed)?;
+            Ok((sc, t))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    async fn lab_factors(Json(req): Json<LabReq>) -> Json<Value> {
+        match lab_scenario(req.scenario) {
+            Ok(sc) => Json(json!({ "ok": true, "factors": yuyu_server::lab::factors(&sc) })),
+            Err(e) => no(e),
+        }
+    }
+    async fn lab_compare(Json(req): Json<LabReq>) -> Json<Value> {
+        match lab_run(req).await {
+            Ok((sc, t)) => Json(json!({ "ok": true, "table": yuyu_server::lab::table(&sc, &t) })),
+            Err(e) => no(e),
+        }
+    }
+    async fn lab_export(Json(req): Json<LabReq>) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        match lab_run(req).await {
+            Ok((sc, t)) => ([(axum::http::header::CONTENT_TYPE, "application/zip")], yuyu_server::lab::export(&sc, &t)).into_response(),
+            Err(e) => (axum::http::StatusCode::BAD_REQUEST, no(e)).into_response(),
+        }
+    }
+    /// 把某一组变成一份独立的情景，用来试玩或另存。
+    async fn lab_group(Json(req): Json<LabReq>) -> Json<Value> {
+        let r = lab_scenario(req.scenario).and_then(|sc| yuyu_server::lab::with(&sc, &req.factor, req.values.first().map_or("", |v| v.as_str())));
+        match r {
+            Ok(sc) => Json(json!({ "ok": true, "scenario": sc })),
+            Err(e) => no(e),
+        }
+    }
+
+    fn played(sc: &Scenario, w: &yuyu_server::engine::World, ev: &[yuyu_server::engine::Event], seed: u64) -> Value {
+        let ending = sc.endings.iter().find(|e| Some(&e.id) == w.ending.as_ref());
+        json!({
+            "ok": true, "simulated": true, "scenario": sc.id, "title": sc.title, "version": sc.version, "seed": seed,
+            "mode": if w.models.is_empty() { "fixed" } else { "free" }, "models": w.models,
+            "ending": ending.map(|e| &e.label), "ending_text": w.generated.ending.as_ref().or(ending.map(|e| &e.summary)),
+            "backstage": yuyu_server::lab::backstage(sc, w, ev, true), "thoughts": w.agents.thoughts,
+        })
+    }
+    // 模型人物演一局要一两分钟：后台跑，界面来问。同时只跑一局，不影响正在进行的生成。
+    type Playing = Option<(String, Option<Value>, Option<tokio::task::AbortHandle>)>;
+    static PLAYING: std::sync::Mutex<Playing> = std::sync::Mutex::new(None);
+
+    async fn lab_play(Json(req): Json<LabReq>) -> Json<Value> {
+        let sc = match lab_scenario(req.scenario) {
+            Ok(s) => s,
+            Err(e) => return no(e),
+        };
+        let seed = req.seed;
+        if !req.free {
+            let w = yuyu_server::lab::play(&sc, Style::Explorer, seed, 0).world;
+            let (w, ev) = yuyu_server::lab::replayed(&sc, &w);
+            return Json(played(&sc, &w, &ev, seed));
+        }
+        let Some(llm) = yuyu_server::llm::Llm::from_env().map(std::sync::Arc::new) else { return no("没有模型密钥，只能用“固定”") };
+        let id = uuid::Uuid::new_v4().to_string();
+        let set = |id: &str, v: Value| {
+            let mut p = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(x) = p.as_mut().filter(|x| x.0 == id) {
+                x.1 = Some(v);
+            }
+        };
+        if let Some((_, None, Some(t))) = PLAYING.lock().unwrap_or_else(|e| e.into_inner()).replace((id.clone(), None, None)) {
+            t.abort();
+        }
+        let jid = id.clone();
+        let task = tokio::spawn(async move {
+            let mut r = super::prorun::one(&llm, &sc, seed).await;
+            r.world.models.insert(llm.model.clone());
+            set(&jid, played(&sc, &r.world, &r.events, seed));
+        });
+        if let Some(x) = PLAYING.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|x| x.0 == id) {
+            x.2 = Some(task.abort_handle());
+        }
+        let wid = id.clone();
+        tokio::spawn(async move {
+            if task.await.is_err() {
+                set(&wid, json!({ "ok": false, "message": "没有演完" }));
+            }
+        });
+        Json(json!({ "ok": true, "job": id }))
+    }
+    async fn lab_poll(Query(q): Query<JobQ>) -> Json<Value> {
+        let p = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+        Json(match p.as_ref().filter(|x| x.0 == q.job) {
+            Some((_, Some(v), _)) => v.clone(),
+            Some(_) => json!({ "ok": true, "job": q.job }),
+            None => json!({ "ok": false, "message": "已经换成新的一局" }),
+        })
     }
 
     // ───────── 作者助手 ─────────
@@ -466,9 +760,15 @@ mod serve {
     struct TryReq {
         scenario: Value,
         tier: String,
+        /// Pro：人物固定，不用模型
+        #[serde(default)]
+        fixed: bool,
     }
 
     async fn try_start(Json(req): Json<TryReq>) -> Json<Value> {
+        if req.fixed && !research() {
+            return no(PRO_ONLY);
+        }
         let sc: Scenario = match serde_json::from_value(req.scenario) {
             Ok(s) => s,
             Err(e) => return Json(json!({ "ok": false, "message": format!("数据不完整：{e}") })),
@@ -477,13 +777,13 @@ mod serve {
         if !errs.is_empty() {
             return Json(json!({ "ok": false, "message": format!("还有 {} 处格式问题，先修好再试玩", errs.len()) }));
         }
-        match start_trial(sc, yuyu_server::tier::Tier::parse(&req.tier).unwrap_or(yuyu_server::tier::Tier::Lite).id()).await {
+        match start_trial(sc, yuyu_server::tier::Tier::parse(&req.tier).unwrap_or(yuyu_server::tier::Tier::Lite).id(), req.fixed).await {
             Ok((url, has_llm)) => Json(json!({ "ok": true, "url": url, "llm": has_llm })),
             Err(e) => Json(json!({ "ok": false, "message": format!("试玩启动失败：{e}") })),
         }
     }
 
-    async fn start_trial(sc: Scenario, tier: &str) -> anyhow::Result<(String, bool)> {
+    async fn start_trial(sc: Scenario, tier: &str, fixed: bool) -> anyhow::Result<(String, bool)> {
         use std::collections::BTreeMap;
         use std::sync::Arc;
         use yuyu_server::store::{Account, Class, Store};
@@ -519,6 +819,8 @@ mod serve {
             llm,
             min_group: 1,
             classroom: true,
+            topics: vec![yuyu_server::scenario::Topic::Romance, yuyu_server::scenario::Topic::SexEd],
+            fixed,
         });
         let cookie = format!("yuyu_token={token}; HttpOnly; SameSite=Lax; Path=/");
         let router = yuyu_server::api::router(app.clone())
@@ -627,7 +929,7 @@ mod mcp {
 
     fn tools() -> Value {
         let file = json!({ "type": "string", "description": "情景文件名，如 campus_fair.yaml" });
-        let sections = json!({ "type": "string", "enum": ["meta", "roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts"] });
+        let sections = json!({ "type": "string", "enum": ["meta", "roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts", "promises"] });
         json!([
             { "name": "guide", "description": "情景格式、写作要求和“有记忆点”的写法。动手写或改之前先读。", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "list_scenarios", "description": "列出情景文件。", "inputSchema": { "type": "object", "properties": {} } },
@@ -682,7 +984,7 @@ mod mcp {
     fn call(name: &str, a: &Value) -> Result<Value, String> {
         let file = a["file"].as_str().unwrap_or("");
         match name {
-            "guide" => Ok(json!(format!("{}\n\n{}\n\n{}\n\n{}\n\n行动卡常用：私下聊聊 ask_private（target 角色）、当众挑明 call_out、公开说出 relay_public（target 信息）、私下告诉 tell_private（target 信息，to 角色）、澄清或道歉 apologize、先观察 observe。\n事件素材的选择：同一张卡、同一目标下，取条件满足的条目里 priority 最高的；相同时取排在后面的。", draft::FORMAT, draft::PRO_FORMAT, draft::RULES, draft::CRAFT))),
+            "guide" => Ok(json!(format!("{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n行动卡常用：私下聊聊 ask_private（target 角色）、当众挑明 call_out、公开说出 relay_public（target 信息）、私下告诉 tell_private（target 信息，to 角色）、澄清或道歉 apologize、先观察 observe。\n事件素材的选择：同一张卡、同一目标下，取条件满足的条目里 priority 最高的；相同时取排在后面的。", draft::FORMAT, draft::PROMISE_FORMAT, draft::PRO_FORMAT, draft::RULES, draft::CRAFT))),
             "list_scenarios" => {
                 let mut v: Vec<String> = std::fs::read_dir(dir()).map_err(|e| e.to_string())?
                     .filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| safe(n).is_some()).collect();
@@ -717,6 +1019,7 @@ mod mcp {
                 let r = rt.block_on(yuyu_server::canon::audit(&llm, &doc, false)).map_err(|e| e.to_string())?;
                 Ok(json!({ "summary": yuyu_server::canon::summary(&r), "detail": r }))
             }
+            "pro_sample" if !super::serve::research() => Err(super::serve::PRO_ONLY.into()),
             "pro_sample" => {
                 let doc = load(file)?;
                 let errs = draft::problems(&doc);
@@ -899,6 +1202,8 @@ mod prorun {
         pub(crate) tokens: (u64, u64),
         pub(crate) path: BTreeSet<String>,
         pub(crate) anchor_ok: bool,
+        pub(crate) world: engine::World,
+        pub(crate) events: Vec<Event>,
     }
 
     fn name<'a>(sc: &'a Scenario, id: &'a str) -> &'a str {
@@ -995,6 +1300,8 @@ mod prorun {
             tokens: (t1.0 - t0.0, t1.1 - t0.1),
             path,
             anchor_ok,
+            world: w,
+            events,
         }
     }
 }

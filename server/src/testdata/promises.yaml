@@ -1,0 +1,41 @@
+# 只给测试用的约定。真正的情景由 YUYU Social Studio 的流程生成。
+promises:
+  - id: ask_list
+    to: B
+    text: 帮她问问苏晴，名单定了没有
+    when: "flag.asked_b"
+    keep:
+      - { card: ask_private, target: A }
+      - { card: tell_private, to: A }
+    void: "node.n3_eve"
+    kept: "江禾走到你桌边，停了一下：“你真的去问了啊。”她低头笑了一下，很快又收了回去。"
+    broken: "江禾从你旁边走过去，又退回来半步：“名单的事……没关系，我也没当真。”"
+    late: "江禾看了一眼手机：“不用问了，名单今晚就交了。”"
+  - id: keep_parents
+    to: D
+    text: 江禾家里同意的事，不说出去
+    when: "knows.player.parents_ok"
+    avoid:
+      - { card: relay_public, target: parents_ok }
+      - { card: tell_private, target: parents_ok }
+    kept: "周晚凑过来，小声问：“那件事，你没跟别人说吧？”她看了看你，松了一口气。"
+    broken: "周晚半天没看你：“……我不是让你别说吗。”"
+  - id: keep_sea
+    to: B
+    text: 速写本里画了什么，不跟别人讲
+    when: "knows.player.sketch_sea"
+    avoid:
+      - { card: relay_public, target: sketch_sea }
+      - { card: tell_private, target: sketch_sea }
+    kept: "江禾把速写本摊开在桌上，没有像平时那样用胳膊挡着：“……你没跟他们说。”"
+    broken: "江禾把速写本塞进书包最里面，拉上了拉链：“我以为你不会说的。”"
+  - id: see_group
+    to: C
+    text: 进他那个小群看看
+    when: "flag.offered_group and not flag.in_group"
+    keep:
+      - { card: join_group }
+    void: "flag.group_known"
+    kept: "许子航冲你晃了晃手机：“够意思！”"
+    broken: "许子航收起手机，声音还是挺大：“不进就不进呗，当我没说。”"
+    late: "许子航摆摆手：“还进什么群啊，大家都知道了。”"

@@ -943,3 +943,41 @@ acts:
     trace: 苏晴在大群里发：“房间还没定死，大家有想法可以说。”
     thought: 要是让人知道小群的事，我就说不清了。不如先摊开。
     weight: 0.8
+
+# 约定（Standard / Pro）：由 YUYU Social Studio 的“补成 Standard”生成，未手改
+promises:
+- id: keep_small_group
+  to: C
+  text: 小群的事先不往外说
+  when: seen.ask_c_first or seen.call_c
+  avoid:
+  - card: call_out
+    target: C
+  - card: call_out
+    target: A
+  - card: relay_public
+    target: small_group
+  - card: tell_private
+    target: small_group
+  kept: 许子航松了口气，拍了拍你的肩：“够意思。”
+  broken: 许子航挠了挠头，笑了一下：“行吧，反正也不是什么大事。”
+- id: let_a_handle
+  to: A
+  text: 房间的事先别在大群里提，交给她来排
+  when: seen.ask_a_first or seen.open_blind
+  avoid:
+  - card: propose_open
+  - card: relay_public
+    target: small_group
+  kept: 苏晴把名单夹进文件夹，冲你点了一下头：“那就按这个来。”
+  broken: 苏晴把手机屏幕按灭了，声音很轻：“……我才刚排好。”
+- id: ask_d_how_jiang
+  to: D
+  text: 替她问问江禾，那天到底是怎么想的
+  when: seen.ask_d_first or seen.invite_b
+  keep:
+  - card: ask_private
+    target: B
+  kept: 周晚听完，轻轻吐了口气：“那我就不用一直猜了。”
+  broken: 周晚低头把书角按平，过了一会儿才说：“……算了，当我没提过。”
+  late: 周晚把书合上：“名单都交了，问不问的，也没差别了。”

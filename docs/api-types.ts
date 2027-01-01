@@ -66,7 +66,7 @@ export interface PropView {
 
 export interface EndingView {
   label: string;
-  /** 结局画面。Pro 局有模型时是按这一局写的，最后一句是作者原文。 */
+  /** 结局画面。Standard 和 Pro 局有模型时是按这一局写的，最后一句是作者原文。 */
   summary: string;
 }
 
@@ -293,6 +293,8 @@ export interface Review {
   moments: Moment[] | null;
   /** Pro，第 2 层起。 */
   thoughts?: Thought[];
+  /** Pro，第 2 层起：每个人什么时候对谁做了什么，按时间排；玩家自己的行动也在里面（who 为 "player"）。 */
+  backstage?: Beat[];
   /** 第 4 层起。 */
   flow?: Flow | null;
   /** 课堂模式第 5 层：课后题。 */
@@ -300,6 +302,24 @@ export interface Review {
   scenario_id: string;
   /** 单人模式为真：复盘由玩家自己逐层打开，只有前 4 层。 */
   solo: boolean;
+}
+
+export interface Beat {
+  unit: number;
+  when: "课上" | "课间";
+  who: string;
+  name: string;
+  to?: string;
+  /** 做了什么，接在名字后面读；人物自己会做的事是一整句，可能以名字开头。 */
+  what: string;
+  /** 说的原话（模型人物才有）。 */
+  said?: string;
+  /** 说的是哪件事，作者原文；和 said 对照能看出走样。 */
+  fact?: string;
+  /** 这之后两个人的亲疏。 */
+  bond?: string;
+  /** 玩家当时看得到。 */
+  seen: boolean;
 }
 
 // ───────── “如果”推演 ─────────
@@ -338,7 +358,7 @@ export interface WhatIf {
 
 /** GET /api/solo */
 export interface SoloInfo {
-  scenarios: { id: string; title: string; conflict: string; units: number; roles: number }[];
+  scenarios: { id: string; title: string; stage: "k12" | "college"; conflict: string; units: number; roles: number }[];
   /** 这个浏览器上一次玩的情景与档位。 */
   current: { scenario: string; tier: Tier } | null;
   /** 服务器是否配置了模型。为 false 时 Standard 不可用；Pro 可用，人物按规则行动。 */
@@ -356,6 +376,8 @@ export interface SoloStartReq {
 /** POST /api/play */
 export interface EnterResp {
   view: PlayerView;
+  /** 能不能打字。Lite 一律为 false；为 false 时不要显示输入框。 */
+  free_input: boolean;
   /** 第 2 节课起、章节未结束时有。 */
   recap: Recap | null;
   /** 课堂模式下，开始前还没答过课前题时有。 */
@@ -383,6 +405,8 @@ export interface ActReq {
   text?: string;
   /** 确认自由输入后出卡时，带上学生的原话。 */
   said?: string;
+  /** 确认时把 proposal.promise 原样带回（Standard / Pro）。没有 said 时不算。 */
+  promise?: string | null;
 }
 
 export interface ActDone {
@@ -396,7 +420,8 @@ export interface ActDone {
 export interface ActConfirm {
   status: "confirm";
   question: string;
-  proposal: { card: string; target: string | null; to: string | null };
+  /** promise：学生在原话里答应了一件事（Standard / Pro），question 里已经写明。 */
+  proposal: { card: string; target: string | null; to: string | null; promise: string | null };
 }
 
 /** 没理解或在这个故事里做不了。 */

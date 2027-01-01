@@ -33,9 +33,16 @@ pub struct Agents {
     pub acted: BTreeSet<String>,
     /// 模型 Agent 事先做好的决定（键见 key）。没有时用规则版。重放时照用，所以结果一致。
     pub decided: BTreeMap<String, Decision>,
+    /// 这一局人物自己的随机数。0 表示只看经过（正式的局、试玩、检查都是 0）；对比实验里每局不同。
+    #[serde(skip_serializing_if = "is_zero")]
+    pub salt: u64,
     /// 用了模型决定的次数 / 模型的决定被裁判作废的次数。
     pub by_model: u32,
     pub overruled: u32,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// 一个 Agent 的决定：选了清单里的哪一项，外加（可选的）一句话和心里话。
@@ -129,6 +136,15 @@ pub struct MoveLog {
     /// 玩家当时看得到（两个人在说悄悄话、明显走近或疏远、来找你）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shown: bool,
+    /// 发生在第几个事件之后，幕后视图据此排先后
+    #[serde(default)]
+    pub seq: u64,
+    /// 说的原话（模型写的）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// 这之后和对方的亲疏
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bond: Option<i32>,
 }
 
 /// 桌上画出来的人物动静。
@@ -229,7 +245,7 @@ fn rng_for(w: &World, who: &str, salt: u64) -> crate::sim::Rng {
     }
     // 只取玩家的经过和 Agent 的经过：Lite / Standard 多写几条旁白不会改变人物的选择，重放时结果一致
     let n = (w.history.len() as u64) << 20 | w.agents.moves.len() as u64;
-    crate::sim::Rng::new(h ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (w.unit as u64) << 48 ^ salt)
+    crate::sim::Rng::new(h ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (w.unit as u64) << 48 ^ salt ^ w.agents.salt.rotate_left(17))
 }
 
 /// 这个人此刻能做的事和各自的倾向。only_player：玩家刚找过他，只在“跟玩家说”与“不说”之间选。
@@ -369,7 +385,7 @@ fn apply(sc: &Scenario, w: &mut World, who: &str, m: Move, phase: &str, out: &mu
     let line = d.and_then(|d| d.line.clone()).filter(|l| !l.trim().is_empty());
     let m = if legal { m } else { Move::Idle };
     let me = name(sc, who).to_string();
-    let mut log = MoveLog { unit: w.unit, who: who.into(), kind: String::new(), to: None, fact: None, act: None, phase: phase.into(), model: d.is_some(), shown: phase == "visit" };
+    let mut log = MoveLog { unit: w.unit, who: who.into(), kind: String::new(), to: None, fact: None, act: None, phase: phase.into(), model: d.is_some(), shown: phase == "visit", seq: w.seq, line: line.clone(), bond: None };
     match &m {
         Move::Tell { fact, to } => {
             let text = sc.fact(fact).map(|f| f.text.clone()).unwrap_or_default();
@@ -463,6 +479,11 @@ fn apply(sc: &Scenario, w: &mut World, who: &str, m: Move, phase: &str, out: &mu
     if !t.text.is_empty() && !repeat {
         w.agents.thoughts.push(t);
     }
+    log.bond = log.to.as_deref().filter(|t| *t != PLAYER).map(|t| bond(w, who, t));
+    // 没说出口的（课后没有说话对象）不算原话
+    if log.kind != "tell" && phase == "offscreen" {
+        log.line = None;
+    }
     w.agents.moves.push(log);
 }
 
@@ -477,6 +498,10 @@ pub fn new_world(sc: &Scenario, on: bool) -> (World, Vec<Event>) {
 pub fn new_world_like(sc: &Scenario, like: &World) -> (World, Vec<Event>) {
     let (mut w, ev) = new_world(sc, like.agents.on);
     w.agents.decided = like.agents.decided.clone();
+    w.agents.salt = like.agents.salt;
+    w.fixed = like.fixed;
+    w.promises.on = like.promises.on;
+    w.generated.picked = like.generated.picked.clone();
     (w, ev)
 }
 
@@ -828,7 +853,7 @@ mod tests {
         let sc = grad();
         let play = || {
             let (mut w, _) = engine::new_world(&sc);
-            act(&sc, &mut w, &ActionReq { card: "ask_private".into(), target: Some("B".into()), to: None }).unwrap();
+            act(&sc, &mut w, &ActionReq { card: "ask_private".into(), target: Some("B".into()), to: None, promise: None }).unwrap();
             while !w.chapter_done {
                 finish(&sc, &mut w, None).unwrap();
             }
@@ -848,7 +873,7 @@ mod spread_tests {
     }
 
     fn told(w: &mut World, unit: u32, who: &str, to: &str) {
-        w.agents.moves.push(MoveLog { unit, who: who.into(), kind: "tell".into(), to: Some(to.into()), fact: None, act: None, phase: "offscreen".into(), model: false, shown: true });
+        w.agents.moves.push(MoveLog { unit, who: who.into(), kind: "tell".into(), to: Some(to.into()), fact: None, act: None, phase: "offscreen".into(), model: false, shown: true, seq: 0, line: None, bond: None });
     }
 
     #[test]

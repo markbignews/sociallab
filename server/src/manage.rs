@@ -43,7 +43,7 @@ pub struct ClassReq {
 #[allow(clippy::result_large_err)]
 fn check_class(app: &App, req: &ClassReq) -> Result<String, Response> {
     let name = clean(&req.name, 30).ok_or_else(|| rejected("班级名称要填，最多 30 个字"))?;
-    if !app.scenarios.contains_key(&req.scenario) {
+    if !app.scenarios.get(&req.scenario).is_some_and(|s| app.allows(s)) {
         return Err(rejected("没有这个情景"));
     }
     match req.tier.as_str() {
@@ -59,7 +59,7 @@ pub async fn options(State(app): State<App>, User(a): User) -> Response {
     if a.role != "teacher" {
         return fail(StatusCode::FORBIDDEN, "只有老师账号可以管理班级");
     }
-    let scenarios: Vec<Value> = app.scenarios.values().map(|s| json!({ "id": s.id, "title": s.title })).collect();
+    let scenarios: Vec<Value> = app.scenarios.values().filter(|s| app.allows(s)).map(|s| json!({ "id": s.id, "title": s.title })).collect();
     Json(json!({ "scenarios": scenarios, "llm": app.llm.is_some() })).into_response()
 }
 

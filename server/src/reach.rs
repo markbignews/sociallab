@@ -370,6 +370,53 @@ pub fn tune(v: &mut Value) -> Vec<String> {
     said
 }
 
+/// 结局扎堆得多厉害：一家独大、走不到、遗憾的太多。
+fn crowded(sc: &Scenario, s: &[f64]) -> f64 {
+    use crate::scenario::Mood;
+    let of = |m: Mood| sc.endings.iter().zip(s).filter(|(e, _)| e.mood == Some(m)).map(|(_, x)| *x).sum::<f64>();
+    s.iter().map(|x| (x - 60.0).max(0.0) + (ENOUGH - x).max(0.0) * 2.0).sum::<f64>() + (of(Mood::Heavy) - 45.0).max(0.0)
+}
+
+/// 一个结局占了大多数局时，在现有条件上挪门槛、去掉一项或把“或”收成“且”，让几个结局分得开。文字不动。
+/// pro 为真时两种玩法都看，取更糟的那个。
+pub fn spread(v: &mut Value, pro: bool) -> Vec<String> {
+    let mut said = Vec::new();
+    let Ok(sc) = serde_json::from_value::<Scenario>(v.clone()) else { return said };
+    let mut sets = vec![worlds(&sc, 120)];
+    if pro {
+        sets.push(Style::ALL.into_iter().flat_map(|st| (0..120).map(move |i| (st, i))).map(|(st, i)| crate::lab::play(&sc, st, 7, i).world).collect());
+    }
+    let bad = |cs: &[Option<String>]| sets.iter().map(|ws| crowded(&sc, &shares(ws, cs))).fold(0.0, f64::max);
+    let mut cs = conds(&sc);
+    if !sets.iter().any(|ws| shares(ws, &cs).iter().any(|x| *x >= crate::outcome::CROWD || *x < RARE)) {
+        return said;
+    }
+    for _ in 0..4 {
+        let now = bad(&cs);
+        let mut best: Option<(f64, usize, String)> = None;
+        for (i, c) in cs.iter().enumerate() {
+            let Some(c) = c else { continue };
+            let mut xs = crate::outcome::variants(c);
+            if c.contains(" or ") && !c.contains('(') && !c.contains(" and ") {
+                xs.push(c.replace(" or ", " and "));
+            }
+            for x in xs {
+                let mut t = cs.clone();
+                t[i] = Some(x.clone());
+                let b = bad(&t);
+                if best.as_ref().is_none_or(|(k, _, _)| b < *k) {
+                    best = Some((b, i, x));
+                }
+            }
+        }
+        let Some((_, i, x)) = best.filter(|(b, _, _)| b + 3.0 <= now) else { break };
+        v["endings"][i]["when"] = json!(x);
+        said.push(format!("{} 的条件改成 {x}", sc.endings[i].id));
+        cs[i] = Some(x);
+    }
+    said
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,6 +427,20 @@ mod tests {
     }
     fn sc(v: &Value) -> Scenario {
         serde_json::from_value(v.clone()).unwrap()
+    }
+
+    #[test]
+    fn one_ending_taking_most_runs_is_spread_out() {
+        let mut v = serde_json::to_value(crate::scenario::load_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scenarios/lights_out.yaml")).unwrap()).unwrap();
+        // 有得有失的那个放到几乎总是成立
+        v["endings"][0]["when"] = json!("rel.A.trust >= 3");
+        v["endings"][1]["when"] = json!("rel.A.trust >= -3");
+        v["endings"][1]["when"] = json!("rel.A.trust >= 1 or rel.B.trust >= 1 or rel.C.trust >= 1 or rel.D.trust >= 0");
+        let top = |v: &Value| { let s = sc(v); shares(&worlds(&s, 120), &conds(&s)).into_iter().fold(0.0, f64::max) };
+        let before = top(&v);
+        assert!(before >= crate::outcome::CROWD, "{before}");
+        assert!(!spread(&mut v, false).is_empty());
+        assert!(top(&v) < before - 5.0, "{before} → {}", top(&v));
     }
     fn ending(id: &str, when: Option<&str>) -> Value {
         let mut e = json!({ "id": id, "label": id, "summary": "……" });

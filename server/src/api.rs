@@ -33,6 +33,21 @@ pub struct Inner {
     /// 课堂功能（学校账号登录、班级、老师端、安全提醒看板、课前课后题）。
     /// 默认关闭：打开页面选情景就能玩，复盘课由玩家自己逐层打开。代码保留，设 YUYU_CLASSROOM=1 恢复。
     pub classroom: bool,
+    /// 学校允许出现的敏感题材（恋爱、性教育）。默认都不允许：带这些题材的故事不列出，也进不去。
+    pub topics: Vec<crate::scenario::Topic>,
+    /// 新开的 Pro 局人物是否固定（按规则反应、文字用作者原文）。做实验要条件一致时打开。
+    pub fixed: bool,
+}
+
+impl Inner {
+    pub fn allows(&self, sc: &Scenario) -> bool {
+        sc.topics.iter().all(|t| self.topics.contains(t))
+    }
+}
+
+/// 读学校的题材设置，例如 `romance,sex_ed`。写错的项报出来，不悄悄忽略。
+pub fn read_topics(s: &str) -> Result<Vec<crate::scenario::Topic>, String> {
+    s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(|x| crate::scenario::Topic::parse(x).ok_or_else(|| format!("不认识的题材“{x}”：可以写 romance（恋爱）、sex_ed（性教育）"))).collect()
 }
 
 /// 单人模式下复盘课能打开到第几层（第 5 层是课后情景题，属于课堂功能）。
@@ -96,7 +111,8 @@ async fn solo_info(State(app): State<App>, headers: axum::http::HeaderMap) -> Re
     let scenarios: Vec<Value> = app
         .scenarios
         .values()
-        .map(|s| json!({ "id": s.id, "title": s.title, "conflict": s.conflict, "units": s.units, "roles": s.roles.len() }))
+        .filter(|s| app.allows(s))
+        .map(|s| json!({ "id": s.id, "title": s.title, "stage": s.stage, "conflict": s.conflict, "units": s.units, "roles": s.roles.len() }))
         .collect();
     Json(json!({ "scenarios": scenarios, "current": current, "llm": app.llm.is_some() })).into_response()
 }
@@ -110,7 +126,7 @@ struct SoloReq {
 }
 
 async fn solo_start(State(app): State<App>, headers: axum::http::HeaderMap, Json(req): Json<SoloReq>) -> Response {
-    let Some(sc) = app.scenarios.get(&req.scenario) else { return fail(StatusCode::NOT_FOUND, "没有这个情景") };
+    let Some(sc) = app.scenarios.get(&req.scenario).filter(|s| app.allows(s)) else { return fail(StatusCode::NOT_FOUND, "没有这个情景") };
     let tier = match req.tier.as_str() {
         "standard" => "standard",
         "pro" => "pro",
@@ -343,16 +359,22 @@ async fn my_session(app: &Inner, a: &Account, create: bool) -> Result<String, Re
     if app.classroom && app.store.must_change(&a.id).await.map_err(internal)? {
         return Err(fail(StatusCode::FORBIDDEN, "请先改掉初始密码"));
     }
+    let class = app.store.class(cid).await.map_err(internal)?.ok_or_else(|| fail(StatusCode::NOT_FOUND, "班级不存在"))?;
+    if app.scenarios.get(&class.scenario_id).is_some_and(|s| !app.allows(s)) {
+        return Err(fail(StatusCode::FORBIDDEN, "学校没有开放这个故事"));
+    }
     if let Some(id) = app.store.session_of(&a.id, cid).await.map_err(internal)? {
         return Ok(id);
     }
     if !create {
         return Err(fail(StatusCode::NOT_FOUND, "还没有开始推演"));
     }
-    let class = app.store.class(cid).await.map_err(internal)?.ok_or_else(|| fail(StatusCode::NOT_FOUND, "班级不存在"))?;
     let sc = app.scenarios.get(&class.scenario_id).cloned().ok_or_else(|| internal(format!("情景 {} 未载入", class.scenario_id)))?;
     let id = uuid::Uuid::new_v4().to_string();
-    let (w, events) = crate::pro::new_world(&sc, class.tier == "pro");
+    let (mut w, events) = crate::pro::new_world(&sc, class.tier == "pro");
+    // Lite 不认约定：一次也不调用模型去听
+    w.promises.on = matches!(class.tier.as_str(), "standard" | "pro");
+    w.fixed = app.fixed && class.tier == "pro";
     app.store.create(&id, &sc.id, sc.version, Some((&a.id, cid)), &w, &events).await.map_err(internal)?;
     Ok(id)
 }
@@ -388,6 +410,7 @@ async fn enter(State(app): State<App>, User(a): User) -> Response {
         "recap": recap,
         "survey": survey,
         "scenario_id": sc.id,
+        "free_input": app.llm.is_some() && !is_lite(&app, &a).await,
         "intro": { "title": sc.title, "conflict": sc.conflict, "me": sc.player.desc, "roles": roles, "units": sc.units },
     }))
     .into_response()
@@ -407,24 +430,41 @@ struct ActReq {
     text: Option<String>,
     /// 自由输入确认后执行时，学生的原话（导演据此回应，也记在行动里）。
     said: Option<String>,
+    /// 识别出学生在原话里答应了一件事，确认时原样带回。没有原话时不算。
+    promise: Option<String>,
+}
+
+/// Lite 只用卡片：不接收打字，也就不为听懂一句话花钱。
+async fn is_lite(app: &Inner, a: &Account) -> bool {
+    let Some(c) = a.class_id.as_deref() else { return true };
+    !matches!(app.store.class(c).await, Ok(Some(c)) if c.tier != "lite")
 }
 
 async fn act(State(app): State<App>, User(a): User, Json(req): Json<ActReq>) -> Response {
-    // 自由输入先识别；Lite 返回待确认的行动，Standard 把握大时直接执行。
+    if (req.text.is_some() || req.said.is_some() || req.promise.is_some()) && is_lite(&app, &a).await {
+        return Json(json!({ "status": "cards_only", "message": "这个版本用卡片行动。" })).into_response();
+    }
+    // 自由输入先识别：把握大时直接执行，答应了什么或拿不准时返回待确认的行动。
     if req.card.is_none() {
         return match req.text {
             Some(text) if !text.trim().is_empty() => understand(&app, &a, &text).await,
             _ => fail(StatusCode::BAD_REQUEST, "需要行动卡或文字输入"),
         };
     }
-    let action = ActionReq { card: req.card.unwrap_or_default(), target: req.target, to: req.to };
     let said = req.said.map(|t| t.trim().chars().take(200).collect::<String>()).filter(|t| !t.is_empty());
+    let action = ActionReq { card: req.card.unwrap_or_default(), target: req.target, to: req.to, promise: req.promise.filter(|_| said.is_some()) };
     perform(&app, &a, action, said, req.request_id).await
 }
 
 async fn is_pro(app: &Inner, a: &Account) -> bool {
     let Some(c) = a.class_id.as_deref() else { return false };
-    app.llm.is_some() && matches!(app.store.class(c).await, Ok(Some(c)) if c.tier == "pro")
+    app.llm.is_some() && matches!(app.store.class(c).await, Ok(Some(c)) if c.tier == "pro") && !is_fixed(app, a).await
+}
+
+/// 这一局人物是固定的：除了听懂学生打的字，都不用模型。
+async fn is_fixed(app: &Inner, a: &Account) -> bool {
+    let Ok(id) = my_session(app, a, false).await else { return app.fixed };
+    load(app, &id).await.is_ok_and(|(_, w, _)| w.fixed)
 }
 
 /// Pro：放开锁请人物 Agent 先做决定（模型）。没有模型时返回空，人物用规则版。
@@ -496,13 +536,20 @@ async fn perform(app: &Inner, a: &Account, action: ActionReq, said: Option<Strin
         }
     }
     w.agents.decided.extend(decided);
+    // 关键场面挑中哪种局面，先记下来再结算：后果和文字才是同一种
+    if let Some((node, i)) = directed.as_ref().and_then(|d| d.as_ref()?.pick.clone()) {
+        w.generated.picked.insert(node, vec![i]);
+    }
+    if let (Some(llm), true) = (&app.llm, standard || said.is_some()) {
+        w.models.insert(llm.model.clone());
+    }
     let mut new = match engine::apply_action(&sc, &mut w, &action) {
         Ok(new) => new,
         Err(e) => return rejected(e),
     };
     let lite = new.clone();
     match directed {
-        Some(Some(d)) if d.lines.is_some() || d.scene.is_some() || d.aside.is_some() => {
+        Some(Some(d)) if d.lines.is_some() || d.scene.is_some() || d.pick.is_some() || d.aside.is_some() => {
             w.generated.directed += 1;
             new = director::apply(&mut w, new, &d);
         }
@@ -535,7 +582,7 @@ async fn understand(app: &Inner, a: &Account, text: &str) -> Response {
         Ok(id) => id,
         Err(r) => return r,
     };
-    let (sc, w, _) = match load(app, &id).await {
+    let (sc, w, events) = match load(app, &id).await {
         Ok(x) => x,
         Err(r) => return r,
     };
@@ -543,7 +590,7 @@ async fn understand(app: &Inner, a: &Account, text: &str) -> Response {
         return rejected("这一章已经结束了");
     }
     let name = |r: &str| sc.role(r).map_or(r.to_string(), |x| x.name.clone());
-    match classify::classify(&llm, &sc, &w, text).await {
+    match classify::classify(&llm, &sc, &w, &events, text).await {
         Err(_) => Json(json!({ "status": "cards_only", "message": "现在没能理解这句话，先用卡片行动吧。" })).into_response(),
         Ok(Classified::Unsafe { category }) => {
             let _ = app.store.add_alert(&a.id, a.class_id.as_deref(), category.code()).await;
@@ -551,9 +598,10 @@ async fn understand(app: &Inner, a: &Account, text: &str) -> Response {
         }
         Ok(Classified::Irrelevant) => Json(json!({ "status": "clarify", "message": "这件事在这个故事里做不了。可以换一种做法，或者直接用卡片。" })).into_response(),
         Ok(Classified::Unclear) => Json(json!({ "status": "clarify", "message": "没太明白你想做什么，可以换个说法，或者直接用卡片。" })).into_response(),
-        Ok(Classified::Action { card, target, to, confident, .. }) => {
-            if confident && is_standard(app, a).await {
-                return perform(app, a, ActionReq { card, target, to }, Some(text.chars().take(200).collect()), None).await;
+        Ok(Classified::Action { card, target, to, confident, promise, .. }) => {
+            // 答应了什么要让学生自己点头：后面会有人记得，不能是程序听错的
+            if confident && promise.is_none() && !is_lite(app, a).await {
+                return perform(app, a, ActionReq { card, target, to, promise: None }, Some(text.chars().take(200).collect()), None).await;
             }
             let c = sc.card(&card).expect("识别结果已校验");
             let what = match (&target, &to, c.target) {
@@ -562,10 +610,30 @@ async fn understand(app: &Inner, a: &Account, text: &str) -> Response {
                 (Some(f), None, _) => format!("{}：“{}”", c.name, sc.fact(f).map_or(f.as_str(), |x| x.text.as_str())),
                 _ => c.name.clone(),
             };
-            Json(json!({ "status": "confirm", "question": format!("你是想 —— {what}？"), "proposal": { "card": card, "target": target, "to": to } }))
+            Json(json!({ "status": "confirm", "question": format!("你是想 —— {what}{}？", promise.as_deref().and_then(|p| crate::promise::def(&sc, p)).map(|d| format!("，并且答应{}：{}", name(&d.to), d.text)).unwrap_or_default()), "proposal": { "card": card, "target": target, "to": to, "promise": promise } }))
                 .into_response()
         }
     }
+}
+
+/// 下课时才来的关键场面：规则允许好几种局面时，请模型按学生的言行挑一种。
+async fn pick_scenes(app: &Inner, id: &str, decided: &[(String, crate::pro::Decision)]) -> Vec<(String, usize)> {
+    let Some(llm) = &app.llm else { return vec![] };
+    let (sc, opts, events) = {
+        let _guard = app.lock.lock().await;
+        let Ok((sc, w, events)) = load(app, id).await else { return vec![] };
+        if !w.promises.on || w.chapter_done || w.fixed {
+            return vec![];
+        }
+        let mut t = w.clone();
+        t.agents.decided.extend(decided.iter().cloned());
+        if crate::pro::end(&sc, &mut t).is_err() {
+            return vec![];
+        }
+        let opts: Vec<_> = t.nodes.keys().filter(|n| !w.nodes.contains_key(*n)).filter_map(|n| director::options(&sc, &t, n)).collect();
+        (sc, opts, events)
+    };
+    if opts.is_empty() { vec![] } else { director::choose(llm, &sc, &events, &opts).await }
 }
 
 /// 收束一节课。Lite 在这里调用一次生成：先在副本上试运行收束拿到本节课的局面，
@@ -576,6 +644,7 @@ async fn finish(State(app): State<App>, User(a): User) -> Response {
         Err(r) => return r,
     };
     let decided = if is_pro(&app, &a).await { pro_decide(&app, &id, None).await } else { vec![] };
+    let picks = pick_scenes(&app, &id, &decided).await;
     let (unit, input) = {
         let _guard = app.lock.lock().await;
         let (sc, w, mut events) = match load(&app, &id).await {
@@ -584,16 +653,17 @@ async fn finish(State(app): State<App>, User(a): User) -> Response {
         };
         let mut trial = w.clone();
         trial.agents.decided.extend(decided.iter().cloned());
+        trial.generated.picked.extend(picks.iter().map(|(n, i)| (n.clone(), vec![*i])));
         let unit = w.unit;
         match crate::pro::end(&sc, &mut trial) {
             Ok((_, new)) => events.extend(new),
             Err(e) => return rejected(e),
         }
-        let ending = match (&app.llm, trial.agents.on && trial.chapter_done) {
+        let ending = match (&app.llm, trial.promises.on && trial.chapter_done && !trial.fixed) {
             (Some(_), true) => crate::ending::prompt(&sc, &trial, &events).map(|p| (p, sc.clone(), trial.clone())),
             _ => None,
         };
-        (unit, (app.llm.as_ref().map(|_| gen::build_input(&sc, &trial, &events, unit)), ending))
+        (unit, (app.llm.as_ref().filter(|_| !trial.fixed).map(|_| gen::build_input(&sc, &trial, &events, unit)), ending))
     };
     let (input, ending) = input;
     let (generated, scene) = match &app.llm {
@@ -625,8 +695,10 @@ async fn finish(State(app): State<App>, User(a): User) -> Response {
     }
     if generated.is_some() {
         w.generated.calls += 1;
+        w.models.extend(app.llm.as_ref().map(|l| l.model.clone()));
     }
     w.agents.decided.extend(decided);
+    w.generated.picked.extend(picks.into_iter().map(|(n, i)| (n, vec![i])));
     let (unit, new) = match crate::pro::end_with(&sc, &mut w, generated.flatten().as_ref()) {
         Ok(x) => x,
         Err(e) => return rejected(e),
@@ -818,7 +890,7 @@ async fn whatif_run(State(app): State<App>, User(a): User, Json(req): Json<WhatI
         Ok(x) => x,
         Err(r) => return r,
     };
-    let alt = ActionReq { card: req.card, target: req.target, to: req.to };
+    let alt = ActionReq { card: req.card, target: req.target, to: req.to, promise: None };
     match whatif::run(&sc, &w, req.step, &alt) {
         Ok(r) => Json(json!({ "status": "ok", "result": r })).into_response(),
         Err(e) => rejected(e),

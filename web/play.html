@@ -58,7 +58,8 @@
   .token.visit .disc { box-shadow:0 0 0 5px #f6e2cf, 0 0 18px #e9b98f; }
   #thinking { color:var(--muted); font-size:13px; font-style:italic; min-height:0; }
   /* 复盘：心里话 */
-  .thoughts .u { color:var(--muted); font-size:12px; margin:20px 0 8px; letter-spacing:1px; }
+  .bs .u, .thoughts .u { color:var(--muted); font-size:12px; margin:20px 0 8px; letter-spacing:1px; }
+  .bs .b { padding:9px 14px; margin:6px 0; background:var(--panel); border-radius:10px; line-height:1.7; } .bs .b b { margin-right:8px; } .bs .b small { display:block; color:var(--muted); }
   .thought { display:flex; gap:12px; margin-bottom:10px; }
   .thought .who { flex:none; width:58px; font-weight:600; padding-top:2px; }
   .thought .doing { color:var(--muted); font-size:12px; }
@@ -254,6 +255,7 @@ async function boot() {
     $('#outBtn').textContent = '换个故事'; $('#outBtn').onclick = () => location.href = '/';
   } else $('#who').textContent = me.name + (me.class ? ' · ' + me.class.name : '');
   const r = await api('/api/play', {});
+  if (r.free_input === false) $('#freeToggle').style.display = $('#freeRow').style.display = 'none';
   if (r.status === 'error') { $('#cardBody').innerHTML = `<h2>进不去</h2><p>${esc(r.message)}</p>`; show('scr-card'); return; }
   view = r.view; intro = r.intro; scenarioId = r.scenario_id;
   $('#scTitle').textContent = intro.title;
@@ -447,7 +449,7 @@ async function sendFree() {
 }
 $('#cyes').onclick = async () => {
   const p = proposal; proposal = null; $('#confirm').classList.remove('on'); $('#free').value = '';
-  const a = { card: p.card, said: proposalText }; if (p.target) a.target = p.target; if (p.to) a.to = p.to;
+  const a = { card: p.card, said: proposalText }; if (p.target) a.target = p.target; if (p.to) a.to = p.to; if (p.promise) a.promise = p.promise;
   await act(a);
 };
 $('#cno').onclick = () => { proposal = null; $('#confirm').classList.remove('on'); $('#hint').textContent = '可以换个说法，或者直接用卡片。'; $('#free').focus(); };
@@ -511,7 +513,7 @@ function renderReviewBody() {
   } else if (curLayer === 1) {
     b.innerHTML = `<h2>整章重看</h2><div class="tl">${rv.timeline.map(e => e.kind === 'system' ? `<div class="sys">${esc(e.text)}</div>` : `<div>${e.kind === 'say' ? `<b>${esc(nameOf(e.actor))}</b>　` : ''}${esc(e.text)}</div>`).join('')}</div>`;
   } else if (curLayer === 2) {
-    b.innerHTML = (rv.thoughts ? `<h2>那时他们在想什么</h2><div class="chips" id="thoughtWho"></div><div class="thoughts" id="thoughts"></div><h2 style="margin-top:34px">换位回放</h2>` : `<h2>换位回放</h2>`) +
+    b.innerHTML = (rv.backstage?.some(offstage) ? `<h2>你不在的时候</h2><div class="bs">${backstage()}</div>` : '') + (rv.thoughts ? `<h2 style="margin-top:34px">那时他们在想什么</h2><div class="chips" id="thoughtWho"></div><div class="thoughts" id="thoughts"></div><h2 style="margin-top:34px">换位回放</h2>` : `<h2>换位回放</h2>`) +
       `<div class="tabs">${rv.perspectives.map((p, i) => `<button class="ghost sm" data-i="${i}">${esc(p.name)}</button>`).join('')}</div><div id="persp"></div>`;
     b.querySelectorAll('.tabs button').forEach(btn => btn.onclick = () => showPersp(+btn.dataset.i));
     showPersp(0);
@@ -593,6 +595,15 @@ async function runWhatIf() {
   if (!people.length && !x.changes.length && !endChanged) h += `<p class="muted">换了这一步，后来的事大体还是一样。</p>`;
   if (x.skipped) h += `<p class="muted" style="font-size:13px">你后来做的事里，有 ${x.skipped} 件在这条线上做不了，跳过了。</p>`;
   $('#wiRes').innerHTML = h;
+}
+const offstage = x => x.when === '课间' && x.to !== 'player' && x.what !== '来找你';
+function backstage() {
+  let unit = 0;
+  return rv.backstage.filter(offstage).map(x => {
+    const head = x.unit !== unit ? `<div class="u">第 ${unit = x.unit} 节课</div>` : '';
+    const what = x.what.startsWith(x.name) ? x.what.slice(x.name.length) : x.what;
+    return head + `<div class="b"><b>${esc(x.name)}</b>${esc(what)}${x.said ? `：“${esc(x.said)}”` : x.fact ? `：${esc(x.fact)}` : ''}${x.said && x.fact ? `<small>原本的事：${esc(x.fact)}</small>` : ''}</div>`;
+  }).join('');
 }
 function showThoughts(who) {
   const names = [...new Map(rv.thoughts.map(t => [t.who, t.name])).entries()];

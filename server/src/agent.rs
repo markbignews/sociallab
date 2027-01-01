@@ -9,6 +9,7 @@ use crate::draft;
 use crate::engine::{self, ActionReq};
 use crate::llm::Llm;
 use crate::scenario::Scenario;
+use crate::scenario::{bounds, Stage, Topic};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -52,7 +53,7 @@ fn system() -> String {
 每一步只输出一个 JSON：{{\"say\": \"给作者的一句话，可为空\", \"tool\": \"工具名\", \"args\": {{...}}}}。\n\
 工具：\n\
 - outline {{}}：各部分有哪些条目（id 和名字）。\n\
-- read {{\"section\": \"meta|roles|facts|cards|storylets|nodes|endings|props|survey|open_items|acts|musts\", \"ids\": [可选，只看这几条]}}：读完整内容。\n\
+- read {{\"section\": \"meta|roles|facts|cards|storylets|nodes|endings|props|survey|open_items|acts|musts|promises\", \"ids\": [可选，只看这几条]}}：读完整内容。\n\
 - edit {{\"upsert\": {{\"storylets\": [条目]}}, \"remove\": {{\"storylets\": [id]}}, \"set\": {{\"title\": 新值}}}}：修改。upsert 按 id 合并到原条目（只写要改的字段，写 null 删除字段），没有同 id 就新增（新条目要写全）。改完程序会自动检查和模拟，结果附在返回里。\n\
 - why {{}}：诊断结局：每个结局的条件、条件里每一小句在模拟章末成立的比例、条件成立却被前面结局抢走的比例。调结局难易时先用它找瓶颈。\n\
 - check {{}}：格式校验 + 静态检查 + 模拟（结局分布和需要处理的问题）；有 Pro 内容时附上规则版 Pro 的统计。\n\
@@ -61,7 +62,7 @@ fn system() -> String {
 - pro {{}}：规则版 Pro 跑几百局：结局分布、每件人物行动发生的比例、信息被私下传开的比例、有人来找主角的比例。调 Pro 字段后用。\n\
 - walk {{\"steps\": [{{\"card\": \"ask_private\", \"target\": \"B\"}}, {{\"finish\": true}}, ...]}}：按指定玩法从头走一遍，看到学生会看到的台词和结局。用来确认“学生这样做会发生什么”。\n\
 - equip {{\"tier\": \"standard 或 pro\"}}：把现有情景补成这个版本（只填空白，不改已有内容）。\n\
-- draft {{\"premise\": \"整理好的设想\", \"tier\": \"lite / standard / pro\"}}（作者没说要哪个版本就先 ask）：从零写一份完整初稿（耗时一两分钟）。只能在空白情景上用；作者要新写情景时，先用 ask 把关键设定问清楚（一次问一个），再把答案整理进 premise。\n\
+- draft {{\"premise\": \"整理好的设想\", \"tier\": \"lite / standard / pro\", \"stage\": \"k12 / college\", \"topics\": [可选，作者明确要写恋爱时 \"romance\"，明确要写性教育时 \"sex_ed\"，后者只用于大学]}}（作者没说要哪个版本、给中学还是大学用，就先 ask；没提题材就留空）：从零写一份完整初稿（耗时一两分钟）。只能在空白情景上用；作者要新写情景时，先用 ask 把关键设定问清楚（一次问一个），再把答案整理进 premise。\n\
 - ask {{\"question\": \"问题\", \"options\": [可选，2 到 4 个简短选项]}}：问作者，然后停下等回答。\n\
 - done {{\"summary\": \"为什么这样改、检查结果如何、还有什么没解决\"}}：本轮结束。程序会自动在后面附上实际改动清单和结局变化，不用逐条罗列改动。还有格式问题时 done 会被退回一次。\n\
 只做作者这次要求的事。途中发现别的问题（比如某条素材从不出现），不要顺手去修，在 done 的 summary 里列出来，问作者要不要处理。\n\
@@ -70,10 +71,12 @@ upsert 一个数组字段（effects、say、landings 等）会整体替换它：
 什么时候不问：格式、条件怎么写、标记叫什么这类你能自己判断的事。一次只问一个问题，问之前先看过相关内容，让问题具体。问过的问题程序会拦下，并把作者当时的回答还给你。\n\
 修改时保留作者原有的文字风格，没让你改的台词不要动。说“已经修好”之前看一眼 edit 返回的检查结果。\n\
 新写或改写内容时按下面的写法来；作者要“更有意思、更打动人”时，先对照这几条找出现在缺的是哪一条，再动手。写了或改了内容，done 的 summary 里说明落实了哪几条。\n\
-{}\n{}\n{}\n{}",
+约定改完后，程序会自动拿它去撞关键场面，问题附在检查结果里；行动和文字对不对得上用 canon 核对。作者要“说过的话有回响”时，就是加约定。\n\
+{}\n{}\n{}\n{}\n{}",
         draft::FORMAT,
+        draft::PROMISE_FORMAT,
         draft::PRO_FORMAT,
-        draft::RULES,
+        format!("{}\n情景顶层的 stage（k12 / college）和 topics（romance 恋爱、sex_ed 性教育）由作者在生成时选定，你不要自己改。没写 stage 就是中学。中学：{} 大学：{} topics 里没有的题材不写；性教育只用于大学；任何时候都不写性行为的过程和露骨的描写。", draft::RULES, bounds(Stage::K12, &[Topic::Romance]), bounds(Stage::College, &[Topic::Romance, Topic::SexEd])),
         draft::CRAFT
     )
 }
@@ -89,7 +92,7 @@ pub fn outline(doc: &Value) -> Value {
         String::new()
     };
     let mut out = json!({ "id": doc["id"], "title": doc["title"], "conflict": doc["conflict"], "units": doc["units"] });
-    for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts"] {
+    for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts", "promises"] {
         let items: Vec<Value> = doc[k]
             .as_array()
             .map(|a| a.iter().map(|x| json!(format!("{} {}", x["id"].as_str().unwrap_or("-"), label(x)))).collect())
@@ -104,7 +107,7 @@ pub fn read(doc: &Value, args: &Value) -> Value {
     if sec == "meta" {
         let mut m = doc.clone();
         if let Some(o) = m.as_object_mut() {
-            for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts"] {
+            for k in ["roles", "facts", "cards", "storylets", "nodes", "endings", "props", "survey", "open_items", "acts", "musts", "promises"] {
                 o.remove(k);
             }
         }
@@ -147,7 +150,7 @@ pub fn pro(doc: &Value) -> Value {
     crate::pro::stats(&sc, 100, 7)
 }
 
-const SECTION_NAMES: [(&str, &str); 12] = [("musts", "必经体验"), ("roles", "角色"), ("facts", "信息"), ("cards", "行动卡"), ("storylets", "事件素材"), ("nodes", "关键节点"), ("endings", "结局"), ("props", "桌上的东西"), ("survey", "课前课后题"), ("acts", "人物行动"), ("open_items", "未决事项"), ("anchors", "设定锚点")];
+const SECTION_NAMES: [(&str, &str); 13] = [("musts", "必经体验"), ("promises", "约定"), ("roles", "角色"), ("facts", "信息"), ("cards", "行动卡"), ("storylets", "事件素材"), ("nodes", "关键节点"), ("endings", "结局"), ("props", "桌上的东西"), ("survey", "课前课后题"), ("acts", "人物行动"), ("open_items", "未决事项"), ("anchors", "设定锚点")];
 
 /// 两版之间实际改了什么（按 id）。程序算的，不依赖助手自己的说法。
 pub fn diff(before: &Value, after: &Value) -> Vec<String> {
@@ -245,6 +248,7 @@ pub fn walk(doc: &Value, args: &Value) -> Value {
                 card: st["card"].as_str().unwrap_or("").into(),
                 target: st["target"].as_str().map(String::from),
                 to: st["to"].as_str().map(String::from),
+                promise: None,
             };
             out.push(format!("▶ {}{}", req.card, req.target.as_deref().map(|t| format!(" → {t}")).unwrap_or_default()));
             crate::pro::step(&sc, &mut w, &req)
@@ -362,6 +366,12 @@ fn originals(start: &Value, args: &Value) -> Vec<String> {
 fn may_remove(author: &str, asked: &[(String, String)]) -> bool {
     let ok = |t: &str| ["删", "去掉", "拿掉", "不要了", "合并", "精简", "重写"].iter().any(|w| t.contains(w));
     ok(author) || asked.last().is_some_and(|(_, a)| ok(a))
+}
+
+/// 作者是否说过某人一开始就知道某件事。
+fn may_start(author: &str, asked: &[(String, String)]) -> bool {
+    let ok = |t: &str| ["一开始就知道", "一开始知道", "本来就知道", "早就知道", "从头就知道", "known_by"].iter().any(|w| t.contains(w) && !t.contains(&format!("不是{w}")) && !t.contains(&format!("不要{w}")));
+    ok(author) || asked.last().is_some_and(|(q, a)| ok(a) || (ok(q) && !["不", "别", "后来"].iter().any(|n| a.contains(n))))
 }
 
 /// 作者这一轮或回答问题时，是否说过可以改必经体验的条件。
@@ -540,6 +550,7 @@ pub async fn turn(llm: &Llm, s: &mut Session, author: &str) -> Turn {
             "edit" => {
                 let mut c = draft::merge(&s.doc, args);
                 draft::normalize(&mut c);
+                let early = if may_start(author, &s.asked) { vec![] } else { crate::canon::early(&s.doc, &c) };
                 let mut note = vec![];
                 draft::drop_shadowed(&mut c, &mut note);
                 let errs = draft::problems(&c);
@@ -547,6 +558,9 @@ pub async fn turn(llm: &Llm, s: &mut Session, author: &str) -> Turn {
                     + args["set"].as_object().map_or(0, |m| m.len());
                 if n == 0 {
                     json!({ "error": "没有改动：参数应是 {\"upsert\": {\"部分名\": [条目]}} / {\"remove\": {\"部分名\": [id]}} / {\"set\": {\"字段\": 值}}" })
+                } else if !early.is_empty() {
+                    t.log.push(json!({ "kind": "note", "text": "（把“后来才得知”改成了“一开始就知道”，没有生效）" }));
+                    json!({ "refused": "这次修改把人加进了已有信息的 known_by，等于他从开局就知道，作者没有这样说。整次修改没有生效。他是在故事里得知的：在那一步的 effects 写 {\"inform\": {\"fact\": 信息id, \"to\": [角色id]}}，之后要用到时条件写 knows.角色.信息。确实应该一开始就知道，用 ask 问作者。", "added": early.iter().map(|(f, w)| format!("{w} → {f}")).collect::<Vec<_>>() })
                 } else if c == s.doc {
                     t.log.push(json!({ "kind": "note", "text": "（这次修改没有带来任何变化）" }));
                     json!({ "error": "这次修改和现在的内容完全一样，没有任何变化。不要重复同样的修改；换一种做法，或者用 ask 问作者。" })
@@ -629,7 +643,15 @@ pub async fn turn(llm: &Llm, s: &mut Session, author: &str) -> Turn {
                 let premise = args["premise"].as_str().unwrap_or("");
                 t.log.push(json!({ "kind": "tool", "text": "写初稿（一两分钟）" }));
                 let tier = crate::tier::Tier::parse(args["tier"].as_str().unwrap_or("")).unwrap_or(crate::tier::Tier::Lite);
-                match crate::tier::make(llm, premise, tier, &|_| {}).await {
+                let topics: Vec<String> = args["topics"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+                let kind = match draft::Kind::parse(args["stage"].as_str().unwrap_or(""), &topics) {
+                    Ok(k) => k,
+                    Err(e) => {
+                        s.msgs.push(json!({ "role": "user", "content": format!("工具结果：{}", json!({ "error": e })) }));
+                        continue;
+                    }
+                };
+                match crate::tier::make(llm, premise, &kind, tier, &|_| {}).await {
                     Ok((sc, errs, log, left)) => {
                         s.doc = sc;
                         t.changed = true;
@@ -739,6 +761,14 @@ mod tests {
 #[cfg(test)]
 mod harness_tests {
     use super::*;
+
+    #[test]
+    fn knowing_from_the_start_needs_the_author() {
+        assert!(!may_start("把这一段写成事件素材", &[]));
+        assert!(may_start("周屿早就知道这件事", &[]));
+        assert!(!may_start("", &[("他是一开始就知道吗".into(), "不，后来才听说".into())]));
+        assert!(may_start("", &[("他是一开始就知道吗".into(), "对".into())]));
+    }
 
     #[test]
     fn diff_and_similar_questions() {

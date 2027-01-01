@@ -74,7 +74,7 @@ pub struct WhatIf {
 }
 
 /// 从头重放前 n 步。
-fn replay(sc: &Scenario, hist: &[Step], like: &World) -> (World, Vec<Event>) {
+pub(crate) fn replay(sc: &Scenario, hist: &[Step], like: &World) -> (World, Vec<Event>) {
     let (mut w, mut ev) = crate::pro::new_world_like(sc, like);
     for s in hist {
         let r = match s {
@@ -263,7 +263,7 @@ mod tests {
         crate::scenario::load_file(&p).unwrap()
     }
     fn req(card: &str, target: Option<&str>) -> ActionReq {
-        ActionReq { card: card.into(), target: target.map(String::from), to: None }
+        ActionReq { card: card.into(), target: target.map(String::from), to: None, promise: None }
     }
 
     #[test]
@@ -304,7 +304,7 @@ mod grad_trip {
     use crate::engine::{self, ActionReq, PLAYER};
 
     fn a(card: &str, target: Option<&str>, to: Option<&str>) -> ActionReq {
-        ActionReq { card: card.into(), target: target.map(String::from), to: to.map(String::from) }
+        ActionReq { card: card.into(), target: target.map(String::from), to: to.map(String::from), promise: None }
     }
 
     /// 用心的一局：问江禾两次（看到速写本）→ 邀请她 → 她说出那一分钟 → 告诉苏晴 → 结局是她来了。

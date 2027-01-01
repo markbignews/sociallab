@@ -54,7 +54,7 @@ async fn serve(classroom: bool) -> (String, String) {
         let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../scenarios/{s}.yaml"));
         scenarios.insert(s.to_string(), Arc::new(scenario::load_file(&p).unwrap()));
     }
-    let app = Arc::new(api::Inner { store, scenarios, lock: Default::default(), llm: None, talks: Default::default(), min_group: 5, classroom });
+    let app = Arc::new(api::Inner { store, scenarios, lock: Default::default(), llm: None, talks: Default::default(), min_group: 5, classroom, topics: vec![], fixed: false });
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, api::router(app)).await.unwrap() });

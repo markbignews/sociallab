@@ -153,6 +153,7 @@ pub fn lint(sc: &Scenario) -> Vec<Lint> {
             read_cond(&Some(q.clone()), &mut r);
         }
         for p in &n.presentations {
+            read_effects(&p.effects, true, &mut r);
             read_cond(&p.when, &mut r);
         }
         for l in &n.landings {
@@ -173,6 +174,13 @@ pub fn lint(sc: &Scenario) -> Vec<Lint> {
     }
     for o in &sc.open_items {
         read_cond(&o.when, &mut r);
+    }
+    for p in &sc.promises {
+        read_cond(&p.when, &mut r);
+        read_cond(&p.void, &mut r);
+    }
+    for n in sc.nodes.iter().filter(|n| n.landings.len() < 2) {
+        out.push(Lint { level: Level::Warn, msg: format!("节点“{}”只有一种结果：学生怎么做都一样。至少再写一种", n.purpose) });
     }
     for m in &sc.musts {
         read_cond(&Some(m.when.clone()), &mut r);

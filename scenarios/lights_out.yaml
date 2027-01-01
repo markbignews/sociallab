@@ -1,0 +1,1301 @@
+# 由 YUYU Social Studio 生成（Standard，大学）。
+anchors:
+- 故事发生在大一下学期期中，四人寝室，主角是寝室长。
+- 熬夜打游戏开外放的室友叫周屿，他家里出了事，晚上睡不着。
+- 寝室公约必须在本周交，辅导员会看。
+ap_per_unit: 6
+cards:
+- cost: 1
+  id: ask_private
+  name: 私下聊聊
+  scope: private
+  target: role
+- cost: 1
+  id: call_out
+  name: 当众挑明
+  scope: public
+  target: role
+- cost: 1
+  id: relay_public
+  name: 公开说出
+  reveals_target: true
+  scope: public
+  target: fact
+- cost: 1
+  id: tell_private
+  name: 私下告诉
+  reveals_target: true
+  scope: private
+  target: fact
+  to_role: true
+- available: flag.called_out
+  cost: 1
+  id: apologize
+  name: 澄清或道歉
+  scope: public
+  target: role
+- cost: 1
+  id: observe
+  name: 先观察
+  scope: private
+  target: none
+- available: flag.have_draft
+  cost: 1
+  id: submit_as_is
+  name: 把草稿原样交上去
+  scope: private
+  target: none
+- available: flag.have_draft
+  cost: 1
+  id: add_name
+  name: 在公约上补一条署名
+  scope: private
+  target: none
+- available: flag.have_draft
+  cost: 1
+  id: tear_note
+  name: 把空白便签撕下来贴在门后
+  scope: private
+  target: none
+conflict: 寝室长要在交公约前，弄清楚深夜外放的室友为什么睡不着，又不能让其他人觉得偏心。
+endings:
+- id: e_bright_long_cord
+  label: 门后的空白便签
+  mood: bright
+  summary: 周五晚上，周屿把长耳机线插上，外放的声音没了。林夏把耳塞放回他桌上，说了句“留着吧”。你把那张空白便签撕下来，上面写着四个人的名字，贴在了门后。
+  when: rel.A.trust >= 1 and knows.player.zhou_reason and (rel.B.trust >= 1 or rel.C.trust >= 1)
+- id: e_mixed_signed
+  label: 四个名字，一行小字
+  mood: mixed
+  summary: 公约交上去了，四个人都签了字。周屿还是偶尔外放，但会先看一眼林夏的床。何知远把手机里的录音删了，没说话。
+  when: rel.A.trust >= 1 or rel.B.trust >= 1
+- id: e_heavy_unsigned
+  label: 最后一页的空白
+  mood: heavy
+  summary: 辅导员翻到最后一页，问：“怎么少一个签名？”你站在办公室门口，手里攥着那本草稿，便签还是空的。
+facts:
+- id: draft_pact
+  kind: fact
+  known_by:
+  - player
+  - C
+  reveal: public
+  text: 你桌上有一本写了一半的寝室公约草稿，夹着一张空白的“补充说明”便签。
+- id: zhao_late
+  kind: fact
+  known_by:
+  - player
+  - B
+  - C
+  - D
+  reveal: public
+  text: 周屿最近总在凌晨两点后外放游戏，音量不大，但够吵。
+- aware_by:
+  - player
+  fog_label: 周屿桌上的耳塞：不知道是谁放的
+  id: earplugs
+  kind: private
+  known_by:
+  - B
+  reveal: chapter_end
+  text: 林夏买了耳塞，悄悄放在周屿桌上，没说是谁放的。
+- id: zhou_half
+  kind: private
+  known_by:
+  - player
+  reveal: never
+  text: 你无意中听到周屿在走廊说“我妈……”，后半句被关门声盖住了。
+- aware_by:
+  - player
+  fog_label: 周屿熬夜的原因：未知
+  id: zhou_reason
+  kind: private
+  known_by:
+  - A
+  reveal: never
+  text: 周屿的母亲住院了，他晚上睡不着，用游戏声音盖住医院走廊的灯。
+- aware_by:
+  - player
+  fog_label: 何知远手机里的录音：不知道用途
+  id: he_recording
+  kind: private
+  known_by:
+  - D
+  reveal: never
+  text: 何知远每晚把周屿的外放录下来，准备交给辅导员。
+- id: floor_rumor
+  kind: rumor
+  known_by:
+  - B
+  - C
+  - D
+  reveal: public
+  text: 隔壁寝室在传，你们寝室有人要打小报告。
+- id: counselor_deadline
+  kind: fact
+  known_by:
+  - player
+  - C
+  reveal: public
+  text: 辅导员说周五前交公约，她要看每个人签字的版本。
+id: lights_out
+musts:
+- bring:
+    by: A
+    effects:
+    - inform:
+        fact: zhou_reason
+        to:
+        - player
+    - flag: heard_zhou
+    - flag: heard_half
+    scope: private
+    text: 周屿在走廊拦住你：“那天晚上你在楼道听见了吧。我妈住院了，晚上睡不着。”
+    unit: 2
+  id: m1_hear_half
+  text: 手里有别人半句话的秘密，得决定问不问。
+  when: knows.player.zhou_reason or flag.heard_zhou or flag.heard_half
+- bring:
+    by: C
+    effects:
+    - flag: have_draft
+    - flag: draft_on_table
+    scope: public
+    text: 陈默把草稿推到你面前：“寝室长，你写吧。写什么我们签什么。”
+    unit: 1
+  id: m2_draft_on_table
+  text: 公约草稿摊在桌上，四个人都在等你先开口。
+  when: flag.have_draft or flag.pact_due or flag.signed or flag.draft_on_table
+- bring:
+    by: D
+    effects:
+    - inform:
+        fact: he_recording
+        to:
+        - player
+    - flag: recording_known
+    scope: private
+    text: 何知远把手机递过来，屏幕上是一段音频：“我录的。你说交不交？”
+    unit: 2
+  id: m3_recording_known
+  text: 知道有人手里攥着一段录音，得决定怎么处理。
+  when: knows.player.he_recording or flag.recording_known
+nodes:
+- effects:
+  - flag: have_draft
+  - inform:
+      fact: counselor_deadline
+      to:
+      - present
+  id: n1_pact_draft
+  landings:
+  - id: l1_tense
+    label: 寝室第一次摊开谈，气氛有点僵
+    recap: 公约草稿摊在桌上，四个人都没先动笔。
+    when: rel.B.coop < 0 or rel.D.coop < 0
+  - id: l1_open
+    label: 寝室第一次摊开谈，有人先开了口
+    recap: 有人先说了自己的作息，桌上安静了几秒。
+    when: rel.C.trust >= 1 or rel.B.trust >= 1
+  - id: l1_quiet
+    label: 寝室第一次摊开谈，草草收场
+    recap: 草稿传了一圈，没人签字。
+  presentations:
+  - by: C
+    fits: 先找过陈默、让他觉得有人肯开口的人，桌上自然有人接话。
+    scope: public
+    text: 陈默把椅子拉过来：“行，今晚把话摊开说。谁先说？”
+    when: rel.C.trust >= 1
+  - by: B
+    fits: 先跟林夏聊过、让她愿意先亮出自己底线的人。
+    scope: public
+    text: 林夏把手机倒扣在桌上：“我先说。我早上六点要起，晚上十二点后我要安静。”
+    when: rel.B.trust >= 1
+  - by: A
+    effects:
+    - trust:
+        delta: 1
+        role: A
+    - flag: have_draft
+    fits: 先私下找过周屿、没当众逼他表态的人，他愿意自己把话接过去。
+    landing: l1_open
+    scope: public
+    text: 周屿把耳机线从脖子上取下来，绕在手上：“我先说。我夜里那个声音，是我不对。线太短，我换根长的。”
+    when: seen.ask_private_a_1 or seen.ask_private_a_fallback or rel.A.trust >= 1
+  - by: D
+    effects:
+    - coop:
+        delta: -1
+        role: D
+    - flag: have_draft
+    fits: 前面当众挑过人的、或者一直没跟何知远说过话的，他会把规矩摆得比人还硬。
+    landing: l1_tense
+    scope: public
+    text: 何知远把草稿拿起来，从头念到“音量”那一条：“这几条谁写的？写完了，谁签？”屋里没人接话。
+    when: rel.D.coop < 0 or seen.call_out_a or seen.call_out_d
+  - by: C
+    effects:
+    - flag: have_draft
+    fits: 一直在旁边看、没替谁说过话的人，桌上就只剩客套。
+    landing: l1_quiet
+    scope: public
+    text: 陈默把草稿推到桌子中间：“先写吧，写完了大家再看。都行都行。”有人把笔拿起来，又放下了。
+    when: seen.observe_fallback or seen.observe_earplugs or seen.observe_zhou_half or seen.ask_private_c_fallback
+  - by: D
+    scope: public
+    text: 何知远没抬头：“写清楚就行。几点熄灯，几点静音，签个字。”
+  purpose: 辅导员催交公约，寝室第一次坐下来谈。
+  required:
+  - flag.have_draft
+  when: ap <= 3
+  window:
+  - 1
+  - 1
+- effects:
+  - inform:
+      fact: floor_rumor
+      to:
+      - present
+  id: n2_wechat_silent
+  landings:
+  - id: l2_trust
+    label: 有人愿意私下说一句
+    recap: 有人把你拉到一边，声音压低。
+    when: rel.A.trust >= 1 or rel.B.trust >= 1
+  - id: l2_rumor_spread
+    label: 小报告的事传开了，寝室更安静
+    recap: 走廊上有人经过，往门里看了一眼。
+    when: rel.D.trust < 0
+  - id: l2_stuck
+    label: 公约还是卡着，没人让步
+    recap: 草稿上的空白便签还空着。
+  presentations:
+  - by: B
+    fits: 跟林夏有过私下交流、她愿意把群里的事摊开讲的人。
+    scope: public
+    text: 林夏把手机屏幕转过来：“群里一周没人说话，不是没人看见，是没人想先开口。”
+    when: rel.B.trust >= 1
+  - by: A
+    fits: 先私下找过周屿、他愿意在阳台低声提醒你一句的人。
+    scope: private
+    text: 周屿在阳台小声说：“群里那些话，你别全信。”
+    when: rel.A.trust >= 1
+  - by: C
+    effects:
+    - trust:
+        delta: 1
+        role: C
+    - flag: shared_gently
+    fits: 先给过陈默底气的人，他会替你把最难的那句开场白说了。
+    landing: l2_trust
+    scope: public
+    text: 陈默清了清嗓子：“群里没人说话，我来说一句。周屿，你要是有难处，就讲。我们不是外人。”
+    when: seen.ask_private_c_1 or seen.ask_private_c_2 or rel.C.trust >= 1
+  - by: A
+    effects:
+    - coop:
+        delta: -1
+        role: A
+    - flag: called_out
+    fits: 前面把周屿的半句话摊到台面上、或者当众点过他的人，他只会把门关上。
+    landing: l2_stuck
+    scope: public
+    text: 周屿把手机往桌上一扣：“群里那些话，我知道是谁传的。行，我以后不开了。”他站起来，椅子腿在地上刮了一下。
+    when: seen.relay_zhou_half or seen.call_out_a or rel.A.coop < 0
+  - by: D
+    scope: public
+    text: 何知远把手机放回口袋：“有人打小报告，这事传得比公约快。”
+  purpose: 微信群一周没人说话的事被摆到台面上，公约卡住。
+  required: []
+  when: ap <= 3
+  window:
+  - 2
+  - 2
+- effects:
+  - flag: pact_due
+  id: n3_final_sign
+  landings:
+  - id: l3_signed
+    label: 公约签了字，四个人都在
+    recap: 纸上四个名字，便签上多了一行字。
+    when: rel.A.trust >= 1 and rel.B.trust >= 1
+  - id: l3_unsigned
+    label: 公约交上去了，有人没签
+    recap: 辅导员收走草稿，翻到最后一页。
+    when: rel.A.coop < 0
+  - id: l3_cold
+    label: 公约交上去了，寝室没人说话
+    recap: 门关上的时候，谁也没看谁。
+  presentations:
+  - by: B
+    fits: 林夏和周屿都愿意退一步、陈默也在旁边的人，两个人都肯把话说软。
+    scope: public
+    text: 林夏把耳塞推回周屿面前：“这个你留着。夜里实在睡不着，别硬撑。”
+    when: rel.B.trust >= 1 and rel.C.trust >= 1
+  - by: A
+    fits: 私下跟周屿谈过、让他自己愿意改的人，他会自己把线拿出来。
+    scope: public
+    text: 周屿把一根新的长耳机线放在桌上：“我买了根长的。以后我戴耳机。”
+    when: rel.A.trust >= 1
+  - by: D
+    effects:
+    - trust:
+        delta: 1
+        role: D
+    - flag: signed
+    fits: 把周屿的事私下告诉过何知远、让他自己把录音删掉的人，他会当着大家的面把这件事了了。
+    landing: l3_signed
+    scope: public
+    text: 何知远把手机里的音频一条条划掉，举起来给大家看：“没了。公约怎么签，我照做。谁夜里睡不着，说一声就行。”
+    when: flag.shared_gently or seen.tell_zhou_reason_d or rel.D.trust >= 1
+  - by: D
+    effects:
+    - coop:
+        delta: -1
+        role: D
+    - flag: pact_due
+    fits: 前面当众挑过话、或者一直没跟何知远好好说过的人，他会把最后一个名字留住。
+    landing: l3_unsigned
+    scope: public
+    text: 何知远把草稿翻到最后一页，把笔放在桌上，没拿起来：“这页我先空着。等写清楚了再说。”
+    when: rel.D.coop < 0 or flag.called_out or rel.A.coop < 0
+  - by: C
+    effects:
+    - flag: pact_due
+    fits: 一直在旁边看、没真正走近过任何一个人的人，最后只剩客套。
+    landing: l3_cold
+    scope: public
+    text: 陈默把草稿推到你面前：“寝室长，你签吧。都行都行。”周屿戴上耳机，林夏翻了一页书，没人再说话。
+    when: seen.observe_fallback or seen.ask_private_d_fallback or rel.A.trust < 1
+  - by: D
+    scope: public
+    text: 何知远把手机放在桌上，屏幕朝下：“公约怎么签，你们定。我照做。”
+  purpose: 公约要交，四个人最后一次坐在一起。
+  required:
+  - flag.pact_due
+  when: ap <= 3
+  window:
+  - 3
+  - 3
+open_items:
+- text: 周屿熬夜的真正原因还没弄清楚。
+  when: not knows.player.zhou_reason
+- text: 寝室公约还没交，补充说明便签还是空的。
+  when: not flag.pact_due
+- text: 何知远手机里的录音还没处理。
+  when: rel.D.trust < 0
+player:
+  desc: 大一下学期，被推成寝室长。你桌上有一本写了一半的公约草稿。
+  name: 你
+promises:
+- broken: 周屿笑了一下：“行，都是我的问题。”
+  id: p_ask_c_for_a
+  keep:
+  - card: ask_private
+    target: C
+  kept: 周屿把耳机线绕在手指上，说“谢了”，眼睛没看你。
+  late: 周屿把耳机戴回去：“不用了，反正也瞒不住。”
+  text: 去跟陈默说一声，让他别当众提你家里的事
+  to: A
+  void: node.n3_final_sign
+  when: seen.call_out_a
+- avoid:
+  - card: relay_public
+    target: zhou_half
+  - card: tell_private
+    target: zhou_half
+  broken: 周屿把耳机塞回耳朵里，说“听见就听见了”，眼睛看着屏幕。
+  id: p_keep_half
+  kept: 周屿把耳机线绕了两圈，没再提那半句话。
+  text: 不在寝室里提他走廊那半句话
+  to: A
+  when: seen.relay_zhou_half
+- broken: 何知远把书包拉链拉到底，说“算了，我自己看”。
+  id: p_tell_d_draft
+  keep:
+  - card: tell_private
+    target: draft_pact
+    to: D
+  kept: 何知远把手机翻过来看了一眼，点了一下头。
+  late: 何知远把手机放回口袋：“不用了，我照大家定的来。”
+  text: 把公约草稿的事先跟何知远说一声
+  to: D
+  void: node.n3_final_sign
+  when: seen.ask_private_d_1
+props:
+- id: pact_draft
+  name: 写了一半的公约草稿
+  text: 一本横线本，前几页写着“熄灯时间”“音量”，后面夹着一张空白便签，边角卷起来了。
+- id: earplugs
+  name: 周屿桌上的耳塞
+  text: 一对没拆封的耳塞，放在周屿键盘旁边，包装上贴了一张便利贴，字被撕掉了一半。
+  when: knows.player.earplugs
+- id: long_cord
+  name: 一根新耳机线
+  text: 比原来那根长出一截，线头还带着塑料味。周屿把它绕在手指上，没说话。
+  when: rel.A.trust >= 1
+roles:
+- coop: 0
+  fears: 别人知道他家里的事，用同情的眼神看他。
+  id: A
+  name: 周屿
+  pronoun: 他
+  secret: 母亲住院，他晚上睡不着，才用游戏声音盖住走廊的灯。
+  style: 嘴硬，话短，常先笑一下再岔开。
+  title: 室友，熬夜打游戏外放的人
+  trust: 0
+  wants: 不被人追问，能撑到家里的事过去。
+- coop: 0
+  fears: 被说成小题大做，或者被宿舍孤立。
+  id: B
+  name: 林夏
+  pronoun: 她
+  secret: 她早就在周屿桌上放了耳塞，但一直没说是自己放的。
+  style: 直接，句子短，不绕弯。
+  title: 室友，早起备考的人
+  trust: 0
+  wants: 晚上能睡够，白天能背完单词。
+- coop: 1
+  fears: 自己被当成多管闲事的人。
+  id: C
+  name: 陈默
+  pronoun: 他
+  secret: 他早就想跟周屿说，但怕周屿翻脸，一直拖着。
+  style: 爱打圆场，常说“都行都行”。
+  title: 室友，热心张罗的人
+  trust: 0
+  wants: 宿舍别闹僵，大家面子上过得去。
+- coop: 0
+  fears: 自己的事被搅进别人的麻烦里。
+  id: D
+  name: 何知远
+  pronoun: 他
+  secret: 他每晚把周屿的外放录下来，准备交给辅导员。
+  style: 话少，语气平，偶尔冒出一句很重的话。
+  title: 室友，不声不响的人
+  trust: -1
+  wants: 安静，按规矩来。
+stage: college
+storylets:
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: A
+  - flag: chatted_a
+  - flag: heard_half
+  id: ask_private_a_1
+  narrate: 你把周屿拉到楼道拐角。他靠在栏杆上，先笑了一下。
+  once: true
+  priority: 5
+  say:
+  - role: A
+    text: 我音量心里有数。真的。
+  - role: A
+    text: 线太短，扯着疼。我换根长的就好了。
+  - role: A
+    text: "……我妈那边的事，你别问了。"
+  target: A
+  when: rel.A.trust <= 0
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: A
+  - inform:
+      fact: zhou_reason
+      to:
+      - present
+  - flag: heard_zhou
+  - flag: heard_half
+  id: ask_private_a_2
+  narrate: 夜里十一点多，走廊尽头只亮着一盏灯。周屿没回寝室，站在窗边。
+  priority: 6
+  say:
+  - role: A
+    text: 那天晚上你在楼道听见了吧。
+  - role: A
+    text: 我妈住院了。晚上一闭眼就是医院走廊的灯。
+  - role: A
+    text: 我不是不想睡，我是怕一闭眼就天亮了。
+  target: A
+  when: rel.A.trust >= 1 and rel.A.trust < 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: A
+  - inform:
+      fact: zhou_reason
+      to:
+      - present
+  - flag: heard_zhou
+  - flag: heard_half
+  id: ask_private_a_3
+  narrate: 周屿把手机翻过来给你看，屏幕上是缴费单的截图，日期一条压着一条。
+  priority: 7
+  say:
+  - role: A
+    text: 我不是不想睡，我是怕一闭眼就天亮了。
+  - role: A
+    text: 你别说出去。我还没想好怎么跟他们讲。
+  target: A
+  when: rel.A.trust >= 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: A
+  id: ask_private_a_fallback
+  narrate: 周屿把耳机摘下一只，听你把话说完，又戴回去。
+  priority: -1
+  say:
+  - role: A
+    text: 嗯。知道了。
+  - role: A
+    text: 我音量心里有数。
+  target: A
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: B
+  - flag: chatted_b
+  id: ask_private_b_1
+  narrate: 林夏在书桌前背单词，耳机只塞了一只。你走过去，她把书往旁边挪了挪。
+  once: true
+  priority: 5
+  say:
+  - role: B
+    text: 我早上六点要起。别的我不挑。
+  - role: B
+    text: 公约写清楚就行，写清楚我第一个签。
+  target: B
+  when: rel.B.trust <= 0
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: B
+  - inform:
+      fact: earplugs
+      to:
+      - present
+  id: ask_private_b_2
+  narrate: 林夏把抽屉拉开一条缝，又推回去。
+  priority: 6
+  say:
+  - role: B
+    text: 他桌上那对耳塞，我放的。
+  - role: B
+    text: 别跟他说。说了他就不用了。
+  target: B
+  when: rel.B.trust >= 1 and rel.B.trust < 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: B
+  - inform:
+      fact: earplugs
+      to:
+      - present
+  id: ask_private_b_3
+  narrate: 林夏把便利贴翻过来给你看，上面还留着撕掉一半的字迹。
+  priority: 7
+  say:
+  - role: B
+    text: 我本来写了张条。写到一半觉得太矫情，撕了。
+  - role: B
+    text: 他要是问我，我就说不是我放的。
+  target: B
+  when: rel.B.trust >= 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: B
+  id: ask_private_b_fallback
+  narrate: 林夏合上书，等你把话说完。
+  priority: -1
+  say:
+  - role: B
+    text: 行。我知道了。
+  - role: B
+    text: 写清楚就行。
+  target: B
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: C
+  - flag: chatted_c
+  - flag: have_draft
+  - flag: draft_on_table
+  id: ask_private_c_1
+  narrate: 陈默正把桌上的外卖盒往一起收，看见你过来，手停了一下。
+  once: true
+  priority: 5
+  say:
+  - role: C
+    text: 寝室长，你写吧。写什么我们签什么。
+  - role: C
+    text: 要不我帮你跟周屿说？我说话他听得进去。
+  target: C
+  when: rel.C.trust <= 0
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: C
+  - flag: have_draft
+  - flag: draft_on_table
+  id: ask_private_c_2
+  narrate: 陈默把椅子转过来，声音压低了一点。
+  priority: 6
+  say:
+  - role: C
+    text: 我其实早就想说了。就是怕他一翻脸，这屋就没法住了。
+  - role: C
+    text: 你开口，我跟着。行吗？
+  target: C
+  when: rel.C.trust >= 1 and rel.C.trust < 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: C
+  - flag: have_draft
+  id: ask_private_c_3
+  narrate: 陈默把椅子转过来，顺手把桌上的公约草稿推到你面前。
+  priority: 7
+  say:
+  - role: C
+    text: 我其实早就想说了。就是怕他一翻脸，这屋就没法住了。
+  - role: C
+    text: 你开口，我跟着。行吗？
+  target: C
+  when: rel.C.trust >= 2
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: C
+  id: ask_private_c_fallback
+  narrate: 陈默点点头，把桌上的东西又摆正了一点。
+  priority: -1
+  say:
+  - role: C
+    text: 都行都行，你说怎么办就怎么办。
+  target: C
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: D
+  - flag: chatted_d
+  id: ask_private_d_1
+  narrate: 何知远在收拾书包，拉链拉到一半停下来。
+  once: true
+  priority: 5
+  say:
+  - role: D
+    text: 随便。你们定。
+  - role: D
+    text: 定完了告诉我几点熄灯就行。
+  target: D
+  when: rel.D.trust <= 0
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: D
+  id: ask_private_d_2
+  narrate: 何知远把手机屏幕按灭，放回口袋。
+  priority: 6
+  say:
+  - role: D
+    text: 我没什么要说的。
+  - role: D
+    text: 说了也没人听。
+  target: D
+  when: rel.D.trust >= 1 and rel.D.trust < 2 and not knows.player.he_recording
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: D
+  - inform:
+      fact: he_recording
+      to:
+      - present
+  - flag: recording_known
+  id: ask_private_d_3
+  narrate: 何知远把手机递过来，屏幕上是一段音频，文件名是一串日期。
+  priority: 7
+  say:
+  - role: D
+    text: 我录的。每晚都录。
+  - role: D
+    text: 你说交不交？
+  target: D
+  when: rel.D.trust >= 1
+- card: ask_private
+  effects:
+  - trust:
+      delta: 1
+      role: D
+  id: ask_private_d_fallback
+  narrate: 何知远听你说完，点了一下头。
+  priority: -1
+  say:
+  - role: D
+    text: 嗯。
+  - role: D
+    text: 随便。
+  target: D
+- card: call_out
+  effects:
+  - flag: called_out
+  - trust:
+      delta: -1
+      role: A
+  - coop:
+      delta: -1
+      role: A
+  id: call_out_a
+  narrate: 你把话摆到桌面上，另外三个人都停下了手里的事。
+  priority: 4
+  say:
+  - role: A
+    text: 行，都是我的问题。
+  - role: A
+    text: 我音量心里有数，用不着你替我说。
+  target: A
+- card: call_out
+  effects:
+  - flag: called_out
+  - trust:
+      delta: -1
+      role: B
+  - coop:
+      delta: -1
+      role: B
+  id: call_out_b
+  narrate: 你当着大家的面把林夏的话挑了出来。她合上书，看了你一眼。
+  priority: 4
+  say:
+  - role: B
+    text: 我说的是事实。哪句不对？
+  - role: B
+    text: 行，以后我不说了。
+  target: B
+- card: call_out
+  effects:
+  - flag: called_out
+  - trust:
+      delta: -1
+      role: C
+  - coop:
+      delta: -1
+      role: C
+  id: call_out_c
+  narrate: 你当着大家的面点了陈默的名字。他笑了一下，笑得有点僵。
+  priority: 4
+  say:
+  - role: C
+    text: 都行都行，是我多嘴了。
+  - role: C
+    text: 以后你们自己商量。
+  target: C
+- card: call_out
+  effects:
+  - flag: called_out
+  - trust:
+      delta: -1
+      role: D
+  - coop:
+      delta: -1
+      role: D
+  id: call_out_d
+  narrate: 你当着大家的面问何知远到底想怎么样。他把手机往桌上放平。
+  priority: 4
+  say:
+  - role: D
+    text: 随便你怎么想。
+  - role: D
+    text: 我说过什么吗？
+  target: D
+- card: relay_public
+  effects:
+  - inform:
+      fact: zhou_reason
+      to:
+      - present
+  - trust:
+      delta: 1
+      role: B
+  - trust:
+      delta: 1
+      role: C
+  - trust:
+      delta: -1
+      role: A
+  - flag: called_out
+  - flag: heard_half
+  id: relay_zhou_reason
+  narrate: 你把周屿家里的事说了出来。屋里安静了几秒，林夏手里的笔停在半空。
+  once: true
+  priority: 5
+  say:
+  - role: A
+    text: "……你说了就说了吧。"
+  - role: B
+    text: 原来是这样。
+  - role: C
+    text: 那，那公约里静音那一条，要不改改？
+  target: zhou_reason
+  when: knows.player.zhou_reason and rel.A.trust >= 1 and rel.A.trust < 2
+- card: relay_public
+  effects:
+  - inform:
+      fact: zhou_reason
+      to:
+      - present
+  - trust:
+      delta: 1
+      role: A
+  - trust:
+      delta: 1
+      role: B
+  - trust:
+      delta: 1
+      role: D
+  - flag: shared_gently
+  - flag: heard_half
+  id: relay_zhou_reason_soft
+  narrate: 你问过周屿能不能说，他点了头。你把事情讲得很轻，只讲了他晚上睡不着。
+  once: true
+  priority: 8
+  say:
+  - role: A
+    text: 行吧。反正也瞒不住。
+  - role: D
+    text: 早说。录音我就不留了。
+  - role: B
+    text: 那晚上你睡不着，就叫我。
+  target: zhou_reason
+  when: knows.player.zhou_reason and rel.A.trust >= 2
+- card: relay_public
+  effects:
+  - inform:
+      fact: zhou_half
+      to:
+      - present
+  - trust:
+      delta: -1
+      role: A
+  - flag: called_out
+  - flag: heard_half
+  id: relay_zhou_half
+  narrate: 你把走廊里听到的半句话说了出来。周屿的脸一下子绷住了。
+  once: true
+  priority: 3
+  say:
+  - role: A
+    text: 你听见了？……听见就听见了。
+  - role: C
+    text: 什么事啊？
+  target: zhou_half
+  when: knows.player.zhou_half and not knows.player.zhou_reason
+- card: relay_public
+  effects:
+  - inform:
+      fact: earplugs
+      to:
+      - present
+  - trust:
+      delta: -1
+      role: B
+  - trust:
+      delta: 1
+      role: A
+  id: relay_earplugs
+  narrate: 你说出耳塞的事。林夏没否认，只是把笔帽按得很响。
+  once: true
+  priority: 4
+  say:
+  - role: A
+    text: "……那个是你放的？"
+  - role: B
+    text: 放着就放着，别当回事。
+  target: earplugs
+  when: knows.player.earplugs
+- card: relay_public
+  effects:
+  - inform:
+      fact: he_recording
+      to:
+      - present
+  - trust:
+      delta: -1
+      role: D
+  - trust:
+      delta: -1
+      role: A
+  - flag: called_out
+  id: relay_he_recording
+  narrate: 你把录音的事摆到桌面上。何知远没躲，把手机翻过来放在桌上。
+  once: true
+  priority: 6
+  say:
+  - role: D
+    text: 录了。有问题吗。
+  - role: A
+    text: 你录我？
+  - role: C
+    text: 别别别，都先坐下。
+  target: he_recording
+  when: knows.player.he_recording
+- card: relay_public
+  effects:
+  - inform:
+      fact: floor_rumor
+      to:
+      - present
+  - trust:
+      delta: -1
+      role: D
+  id: relay_floor_rumor
+  narrate: 你把隔壁传的话说了出来。屋里没人接。
+  once: true
+  priority: 2
+  say:
+  - role: D
+    text: 传就传吧。
+  target: floor_rumor
+  when: knows.player.floor_rumor
+- card: relay_public
+  effects:
+  - flag: called_out
+  id: relay_any_fallback
+  narrate: 你把知道的事说了出来。屋里有人点头，有人看向别处。
+  priority: -1
+  say:
+  - role: C
+    text: 说开了就好，说开了就好。
+- card: tell_private
+  effects:
+  - inform:
+      fact: zhou_reason
+      to:
+      - B
+  - trust:
+      delta: 1
+      role: B
+  id: tell_zhou_reason_b
+  narrate: 你把周屿的事悄悄告诉了林夏。她听完，很久没说话。
+  once: true
+  priority: 6
+  say:
+  - role: B
+    text: "……难怪。耳塞我早买了，一直没好意思说是我放的。"
+  target: zhou_reason
+  to: B
+  when: knows.player.zhou_reason and rel.A.trust >= 2
+- card: tell_private
+  effects:
+  - inform:
+      fact: zhou_reason
+      to:
+      - D
+  - trust:
+      delta: 1
+      role: D
+  - flag: recording_known
+  id: tell_zhou_reason_d
+  narrate: 你把周屿的事单独告诉了何知远。他听完，把手机从口袋里拿出来，屏幕朝下放在桌上。
+  once: true
+  priority: 6
+  say:
+  - role: D
+    text: 录音我删了。你别跟他说我录过。
+  target: zhou_reason
+  to: D
+  when: knows.player.zhou_reason
+- card: tell_private
+  effects:
+  - inform:
+      fact: zhou_reason
+      to:
+      - C
+  - trust:
+      delta: 1
+      role: C
+  id: tell_zhou_reason_c
+  narrate: 你把周屿的事告诉了陈默。他搓了搓手，声音低下去。
+  once: true
+  priority: 5
+  say:
+  - role: C
+    text: 我早就想跟他说，一直没敢。那……我帮你在公约里加一句？
+  target: zhou_reason
+  to: C
+  when: knows.player.zhou_reason and rel.A.trust >= 2
+- card: tell_private
+  effects:
+  - inform:
+      fact: he_recording
+      to:
+      - A
+  - trust:
+      delta: 1
+      role: A
+  - trust:
+      delta: -1
+      role: D
+  id: tell_he_recording_a
+  narrate: 你把录音的事私下告诉了周屿。他愣了一下，笑了一下，笑得不太像笑。
+  once: true
+  priority: 5
+  say:
+  - role: A
+    text: 他录我？……行，我知道了。
+  target: he_recording
+  to: A
+  when: knows.player.he_recording
+- card: tell_private
+  effects:
+  - inform:
+      fact: earplugs
+      to:
+      - A
+  - trust:
+      delta: 1
+      role: A
+  - trust:
+      delta: -1
+      role: B
+  id: tell_earplugs_a
+  narrate: 你告诉周屿，桌上那对耳塞是林夏放的。他把耳塞拿起来看了看。
+  once: true
+  priority: 4
+  say:
+  - role: A
+    text: 她放的？她怎么不说。
+  target: earplugs
+  to: A
+  when: knows.player.earplugs
+- card: tell_private
+  effects:
+  - flag: shared_gently
+  id: tell_any_fallback
+  narrate: 你把知道的事压低声音说了。对方点点头，没多问。
+  priority: -1
+  say:
+  - role: C
+    text: 嗯……我知道了。先别往外说。
+- card: observe
+  effects:
+  - inform:
+      fact: earplugs
+      to:
+      - player
+  id: observe_earplugs
+  narrate: 你注意到周屿键盘旁边多了一对没拆封的耳塞，包装上贴着便利贴，字被撕掉了一半。
+  once: true
+  priority: 4
+  say:
+  - role: B
+    text: 看什么呢。
+  when: not knows.player.earplugs
+- card: observe
+  effects:
+  - inform:
+      fact: he_recording
+      to:
+      - player
+  - flag: recording_known
+  id: observe_recording
+  narrate: 夜里你翻了个身，看见何知远举着手机，屏幕亮着，录音的红点一闪一闪。他很快把屏幕按灭了。
+  once: true
+  priority: 4
+  say:
+  - role: D
+    text: "……睡不着？"
+  when: not knows.player.he_recording
+- card: observe
+  effects:
+  - inform:
+      fact: zhou_half
+      to:
+      - player
+  - flag: heard_half
+  id: observe_zhou_half
+  narrate: 你从水房回来，听见走廊尽头周屿的声音，很低。
+  once: true
+  priority: 3
+  say:
+  - role: A
+    text: 我妈……
+  - role: C
+    text: "（关门声）"
+  when: not knows.player.zhou_half and not flag.heard_half
+- card: observe
+  effects:
+  - task:
+      delta: 1
+      id: quiet_observe
+  id: observe_fallback
+  narrate: 你没动，靠在椅背上听。屋里只有键盘声，和谁翻书的声音。
+  priority: -1
+  say:
+  - role: C
+    text: 都行都行，你们定。
+- card: submit_as_is
+  effects:
+  - flag: pact_due
+  - flag: draft_on_table
+  - task:
+      delta: 1
+      id: pact_done
+  id: submit_as_is_go
+  narrate: 你把公约草稿摊在桌上，四个人都在，你原样交了上去，补充说明那页还是空的。
+  once: true
+  priority: 3
+  say:
+  - role: D
+    text: 就这样？
+  when: flag.have_draft
+- card: add_name
+  effects:
+  - flag: pact_due
+  - flag: signed
+  - flag: draft_on_table
+  - task:
+      delta: 1
+      id: pact_done
+  id: add_name_go
+  narrate: 你把公约草稿摊在桌上，四个人围过来，你补了一行署名，四个名字，一个字一个字写。
+  once: true
+  priority: 3
+  say:
+  - role: B
+    text: 签了字，就得做到。
+  when: flag.have_draft
+- card: tear_note
+  effects:
+  - flag: note_on_door
+  - flag: pact_due
+  - flag: draft_on_table
+  - task:
+      delta: 1
+      id: pact_done
+  id: tear_note_go
+  narrate: 你把公约草稿摊在桌上，四个人都在，你把那张空白便签撕下来，贴在了门后。
+  once: true
+  priority: 3
+  say:
+  - role: C
+    text: 贴这儿？也行。
+  when: flag.have_draft
+- card: apologize
+  effects:
+  - trust:
+      delta: 1
+      role: A
+  - coop:
+      delta: 1
+      role: A
+  - unflag: called_out
+  id: apologize_a
+  narrate: 你当着大家的面，把那天的话收回来。周屿把手里的耳机线绕了两圈。
+  priority: 5
+  say:
+  - role: A
+    text: "……行吧。我也有不对的地方。"
+  target: A
+- card: apologize
+  effects:
+  - trust:
+      delta: 1
+      role: B
+  - coop:
+      delta: 1
+      role: B
+  - unflag: called_out
+  id: apologize_b
+  narrate: 你当着大家的面，把那天的话收回来。林夏合上书，看了你一眼。
+  priority: 5
+  say:
+  - role: B
+    text: 行。我说话也冲。
+  target: B
+- card: apologize
+  effects:
+  - trust:
+      delta: 1
+      role: C
+  - coop:
+      delta: 1
+      role: C
+  - unflag: called_out
+  id: apologize_c
+  narrate: 你当着大家的面，把那天的话收回来。陈默摆摆手。
+  priority: 5
+  say:
+  - role: C
+    text: 没事没事，都行都行。
+  target: C
+- card: apologize
+  effects:
+  - trust:
+      delta: 1
+      role: D
+  - coop:
+      delta: 1
+      role: D
+  - unflag: called_out
+  id: apologize_d
+  narrate: 你当着大家的面，把那天的话收回来。何知远把手机放平。
+  priority: 5
+  say:
+  - role: D
+    text: 嗯。知道了。
+  target: D
+- card: apologize
+  effects:
+  - unflag: called_out
+  id: apologize_fallback
+  narrate: 你把那天的话收了回来。屋里安静了一下。
+  priority: -1
+  say:
+  - role: C
+    text: 说开了就好。
+  when: flag.called_out
+survey:
+- id: s1
+  options:
+  - id: a
+    text: 直接说，让他戴耳机。
+  - id: b
+    text: 在群里发一句，不点名。
+  - id: c
+    text: 先忍，找机会单独聊。
+  - id: d
+    text: 告诉辅导员，让上面来管。
+  text: 室友半夜外放，你第二天有早课。你会怎么做？
+- id: s2
+  options:
+  - id: a
+    text: 装作没听见，等他自己说。
+  - id: b
+    text: 找个由头，单独问一句。
+  - id: c
+    text: 告诉其他室友，让大家体谅。
+  - id: d
+    text: 先不说，但暗中帮他挡一挡。
+  text: 你无意中听到室友家里出事，但他没跟你说。你会？
+title: 熄灯之后
+units: 3
+version: 1

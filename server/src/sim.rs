@@ -79,7 +79,7 @@ pub fn candidates(sc: &Scenario, w: &World, style: Style) -> Vec<(ActionReq, f64
         let each = weight / n as f64;
         for t in &targets {
             for to in &tos {
-                out.push((ActionReq { card: c.id.clone(), target: t.clone(), to: to.clone() }, each));
+                out.push((ActionReq { card: c.id.clone(), target: t.clone(), to: to.clone(), promise: None }, each));
             }
         }
     }
@@ -169,9 +169,13 @@ pub fn pick(rng: &mut Rng, cs: Vec<(ActionReq, f64)>) -> Option<ActionReq> {
 
 #[derive(Debug, Clone)]
 pub struct Run {
+    /// 有节点的必需状态没有达成
+    pub unmet: bool,
     pub ending: String,
     /// 节点 id → (落地状态 id，是否保底触发)
     pub landings: BTreeMap<String, (String, bool)>,
+    /// 节点 id → 演的是第几种场面
+    pub scenes: BTreeMap<String, usize>,
     pub storylets: Vec<String>,
     pub cards: Vec<String>,
     /// 第一个行动，形如 ask_private→B
@@ -189,8 +193,58 @@ pub fn run_once(sc: &Scenario, style: Style, rng: &mut Rng) -> Run {
 }
 
 /// pro 为真时人物 Agent 参与（Pro 档）。
+/// 哪些节点写明“发生后必须成立”的状态在试玩里落空过。
+pub fn broken_needs(sc: &Scenario) -> std::collections::BTreeSet<(String, String)> {
+    let mut out = std::collections::BTreeSet::new();
+    for n in sc.nodes.iter().filter(|n| !n.required.is_empty()) {
+        for r in &n.required {
+            // 把这条要求当成节点唯一的落地条件来看：发生的那一刻不成立就记下
+            let mut one = sc.clone();
+            for m in &mut one.nodes {
+                m.required.retain(|x| m.id == n.id && x == r);
+            }
+            for (k, style) in Style::ALL.into_iter().enumerate() {
+                let mut rng = Rng::new(3 + k as u64 * 7919);
+                if (0..40).any(|_| run_once(&one, style, &mut rng).unmet) {
+                    out.insert((n.id.clone(), r.clone()));
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// 模型可能挑中任何一种规则允许的局面：一半的局随便排个先后，另一半按规则来。没有可挑的情景不动随机数。
+pub fn any_picks(sc: &Scenario, rng: &mut Rng) -> BTreeMap<String, Vec<usize>> {
+    if !sc.nodes.iter().flat_map(|n| &n.presentations).any(|p| !p.fits.is_empty()) || rng.unit() < 0.5 {
+        return BTreeMap::new();
+    }
+    sc.nodes
+        .iter()
+        .map(|n| {
+            let mut v: Vec<(f64, usize)> = (0..n.presentations.len()).map(|i| (rng.unit(), i)).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            (n.id.clone(), v.into_iter().map(|(_, i)| i).collect())
+        })
+        .collect()
+}
+
 pub fn run_once_mode(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool) -> Run {
+    let picks = any_picks(sc, rng);
+    run_picked(sc, style, rng, pro, picks)
+}
+
+/// 关键场面按指定的先后挑。
+pub fn run_picked(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool, picks: BTreeMap<String, Vec<usize>>) -> Run {
+    run_salted(sc, style, rng, pro, picks, 0)
+}
+
+/// salt：人物自己的随机数，见 pro::Agents。
+pub fn run_salted(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool, picks: BTreeMap<String, Vec<usize>>, salt: u64) -> Run {
     let (mut w, first) = crate::pro::new_world(sc, pro);
+    w.agents.salt = salt;
+    w.generated.picked = picks;
     let mut must_src = BTreeMap::new();
     crate::musts::note_sources(sc, &w, &first, &mut must_src);
     let mut storylets = Vec::new();
@@ -204,6 +258,18 @@ pub fn run_once_mode(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool) -> R
             }
         }
     };
+    let mut scenes = BTreeMap::new();
+    let mut unmet = false;
+    let mut note_scenes = |ev: &[engine::Event]| {
+        for e in ev {
+            unmet |= e.kind == "check" && e.text.contains("必需状态未达成");
+            let Some(n) = e.node.as_deref().and_then(|id| sc.node(id)) else { continue };
+            if let Some(i) = n.presentations.iter().position(|p| p.text == e.text) {
+                scenes.insert(n.id.clone(), i);
+            }
+        }
+    };
+    note_scenes(&first);
     look(&w);
     while !w.chapter_done {
         let mut acted = 0;
@@ -228,8 +294,9 @@ pub fn run_once_mode(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool) -> R
                         opening = label;
                     }
                     cards.push(req.card.clone());
-                    storylets.extend(ev.iter().filter_map(|e| e.storylet.clone()).filter(|id| !id.starts_with("bring:")));
+                    storylets.extend(ev.iter().filter_map(|e| e.storylet.clone()).filter(|id| !id.starts_with("bring:") && !id.starts_with("promise:")));
                     crate::musts::note_sources(sc, &w, &ev, &mut must_src);
+                    note_scenes(&ev);
                     acted += 1;
                     look(&w);
                 }
@@ -238,6 +305,7 @@ pub fn run_once_mode(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool) -> R
         }
         let (_, ev) = crate::pro::end(sc, &mut w).expect("章节未结束时可以收束");
         crate::musts::note_sources(sc, &w, &ev, &mut must_src);
+        note_scenes(&ev);
         look(&w);
     }
     let landings = w
@@ -245,7 +313,7 @@ pub fn run_once_mode(sc: &Scenario, style: Style, rng: &mut Rng, pro: bool) -> R
         .iter()
         .map(|(k, s)| (k.clone(), (s.landing.clone().unwrap_or_default(), s.fallback)))
         .collect();
-    Run { ending: w.ending.clone().unwrap_or_default(), landings, storylets, cards, opening, props, must_src, world: w }
+    Run { unmet, ending: w.ending.clone().unwrap_or_default(), landings, scenes, storylets, cards, opening, props, must_src, world: w }
 }
 
 #[derive(Debug, Default)]
@@ -255,6 +323,8 @@ pub struct Summary {
     pub endings: BTreeMap<String, usize>,
     pub landings: BTreeMap<String, BTreeMap<String, usize>>,
     pub fallbacks: BTreeMap<String, usize>,
+    /// 节点 id → 演的是第几种场面 → 局数
+    pub scenes: BTreeMap<String, BTreeMap<usize, usize>>,
     /// 某个事件素材在多少局里出现过（每局最多算一次）
     pub storylets: BTreeMap<String, usize>,
     pub cards: BTreeMap<String, usize>,
@@ -301,6 +371,9 @@ pub fn simulate_mode(sc: &Scenario, runs_per_style: usize, seed: u64, pro: bool)
                     *s.fallbacks.entry(n.clone()).or_default() += 1;
                 }
             }
+            for (n, i) in &r.scenes {
+                *s.scenes.entry(n.clone()).or_default().entry(*i).or_default() += 1;
+            }
             let mut seen: Vec<&String> = r.storylets.iter().collect();
             seen.sort();
             seen.dedup();
@@ -340,6 +413,8 @@ fn pct(n: usize, d: usize) -> f64 {
 pub fn findings(sc: &Scenario, s: &Summary) -> Vec<Finding> {
     let mut out = Vec::new();
     out.extend(crate::musts::findings(sc, s).into_iter().map(|msg| Finding { warn: true, msg }));
+    out.extend(crate::outcome::findings(sc, s));
+    out.extend(crate::clash::faults(sc).into_iter().map(|msg| Finding { warn: true, msg }));
     out.extend(crate::reach::flaws(sc).into_iter().map(|msg| Finding { warn: true, msg }));
     let rare = |e: &crate::scenario::Ending| pct(s.endings.get(&e.id).copied().unwrap_or(0), s.runs) < crate::reach::RARE;
     let why = if sc.endings.iter().any(rare) { crate::reach::explain(sc) } else { BTreeMap::new() };

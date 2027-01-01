@@ -20,6 +20,12 @@ pub struct Scenario {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[allow(dead_code)]
     pub anchors: Vec<String>,
+    /// 给谁玩：决定语气和能写的题材。
+    #[serde(default, skip_serializing_if = "Stage::is_k12")]
+    pub stage: Stage,
+    /// 用到的敏感题材。由作者在生成时选；学校可以决定要不要出现（见 api.rs 的 topics）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<Topic>,
     pub player: Player,
     pub roles: Vec<Role>,
     pub facts: Vec<Fact>,
@@ -47,6 +53,107 @@ pub struct Scenario {
     /// Pro：人物自己会做的事（不需要玩家推动），由 Agent 在条件满足时选择。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acts: Vec<AgentAct>,
+    /// Standard：学生可以答应别人的事（规矩见 promise.rs）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promises: Vec<PromiseDef>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    #[default]
+    K12,
+    College,
+}
+
+impl Stage {
+    fn is_k12(&self) -> bool {
+        *self == Stage::K12
+    }
+    pub fn who(self) -> &'static str {
+        match self {
+            Stage::K12 => "中学生",
+            Stage::College => "大学生",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    Romance,
+    /// 性教育，只用于大学
+    SexEd,
+}
+
+impl Topic {
+    pub fn parse(s: &str) -> Option<Topic> {
+        match s.trim() {
+            "romance" => Some(Topic::Romance),
+            "sex_ed" => Some(Topic::SexEd),
+            _ => None,
+        }
+    }
+}
+
+/// 这个学段和题材下能写什么、写到哪里为止。写故事和演故事用同一份。
+pub fn bounds(stage: Stage, topics: &[Topic]) -> String {
+    let mut out = String::new();
+    if topics.contains(&Topic::Romance) {
+        out.push_str(match stage {
+            Stage::K12 => "可以写好感、被传闲话、怎么说和怎么拒绝；不写确定恋爱关系之后的亲密接触。",
+            Stage::College => "可以写暧昧、恋爱、拒绝和分手；不细写亲密动作。",
+        });
+    } else {
+        out.push_str("不写恋爱。");
+    }
+    if topics.contains(&Topic::SexEd) && stage == Stage::College {
+        out.push_str("这是性教育题材：可以平实地谈同意与拒绝、避孕、健康检查、伴侣或同伴的压力和边界；说到医学常识只写公认的，拿不准就让人物去问校医院；人物都已满 18 岁。");
+    } else {
+        out.push_str("不写性话题。");
+    }
+    out.push_str("任何时候都不写性行为的过程和露骨的描写。");
+    out
+}
+
+/// 一件可以答应的事。keep 和 avoid 只写一个：答应去做某事，或答应不做某事（例如不说出去）。
+/// 后果固定为当事人的信任加一或减一，不能写别的效果。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseDef {
+    pub id: String,
+    /// 答应的是谁
+    pub to: String,
+    /// 答应了什么，接在“你答应过某某：”后面
+    pub text: String,
+    /// 什么时候可能答应这件事
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// 做了其中任何一件就算做到
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep: Vec<Match>,
+    /// 做了其中任何一件就算失信
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub avoid: Vec<Match>,
+    /// 这个条件成立后，做不做都没有意义了
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub void: Option<String>,
+    /// 三种收法，各一段场面文字
+    pub kept: String,
+    pub broken: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub late: String,
+}
+
+/// 一类行动。target、to 不写表示任意。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Match {
+    pub card: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
 }
 
 /// Pro：一个人物可能自己去做的事。
@@ -322,6 +429,15 @@ pub struct Presentation {
     pub by: String,
     pub scope: Scope,
     pub text: String,
+    /// 适合前面怎么做、怎么说的学生。Standard 和 Pro 的导演据此挑；学生看不到。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fits: String,
+    /// 这种局面自己带来的后果，加在节点的 effects 之外。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    /// 这种局面就落到这个结果；不写就按落地状态的条件算。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landing: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -345,6 +461,20 @@ pub struct Ending {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
     pub summary: String,
+    /// 基调，只给作者和检查用，学生看不到。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<Mood>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mood {
+    /// 皆大欢喜
+    Bright,
+    /// 有得有失
+    Mixed,
+    /// 遗憾
+    Heavy,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -421,6 +551,11 @@ pub fn to_yaml(sc: &Scenario) -> Result<String, String> {
 }
 
 impl Scenario {
+    /// 写给学生看的提示：把默认的“中学生”换成这个情景的学段，并附上题材边界。
+    pub fn voice(&self, prompt: &str) -> String {
+        format!("{}\n题材边界：{}", prompt.replace("中学生", self.stage.who()), bounds(self.stage, &self.topics))
+    }
+
     pub fn role(&self, id: &str) -> Option<&Role> {
         self.roles.iter().find(|r| r.id == id)
     }
@@ -510,6 +645,10 @@ impl Scenario {
                 errs.push(format!("{ctx}：最后一种呈现方式不能带条件，作为兜底"));
             }
             for p in &n.presentations {
+                self.check_effects(&ctx, &p.effects, &mut errs);
+                if let Some(l) = p.landing.as_ref().filter(|l| !n.landings.iter().any(|x| &x.id == *l)) {
+                    errs.push(format!("{ctx}：场面写了落到 {l}，可没有这个落地状态"));
+                }
                 if self.role(&p.by).is_none() {
                     errs.push(format!("{ctx}：呈现者 {} 不存在", p.by));
                 }
@@ -573,6 +712,38 @@ impl Scenario {
             self.check_cond(&ctx, &a.when, &mut errs);
             self.check_effects(&ctx, &a.effects, &mut errs);
         }
+        dup(&mut errs, "约定", self.promises.iter().map(|p| p.id.as_str()));
+        for p in &self.promises {
+            let ctx = format!("约定 {}", p.id);
+            if self.role(&p.to).is_none() {
+                errs.push(format!("{ctx}：角色 {} 不存在", p.to));
+            }
+            if p.keep.is_empty() == p.avoid.is_empty() {
+                errs.push(format!("{ctx}：keep（要去做的）和 avoid（不能做的）写一个，也只写一个"));
+            }
+            if p.text.trim().is_empty() || p.kept.trim().is_empty() || p.broken.trim().is_empty() {
+                errs.push(format!("{ctx}：答应了什么、做到和没做到的场面都要写"));
+            }
+            if (p.void.is_some() || !p.keep.is_empty()) && p.late.trim().is_empty() {
+                errs.push(format!("{ctx}：答应去做某事，或写了 void，就要写来不及时的场面 late"));
+            }
+            self.check_cond(&ctx, &p.when, &mut errs);
+            self.check_cond(&ctx, &p.void, &mut errs);
+            for m in p.keep.iter().chain(&p.avoid) {
+                let Some(c) = self.card(&m.card) else {
+                    errs.push(format!("{ctx}：未知行动卡 {}", m.card));
+                    continue;
+                };
+                let ok = m.target.as_ref().is_none_or(|t| match c.target {
+                    TargetKind::Role => self.role(t).is_some(),
+                    TargetKind::Fact => self.fact(t).is_some(),
+                    TargetKind::None => false,
+                });
+                if !ok || m.to.as_ref().is_some_and(|t| !c.to_role || self.role(t).is_none()) {
+                    errs.push(format!("{ctx}：行动 {} 的对象不对", m.card));
+                }
+            }
+        }
         for r in &self.roles {
             for (o, v) in &r.bonds {
                 if self.role(o).is_none() || o == &r.id {
@@ -582,6 +753,9 @@ impl Scenario {
                     errs.push(format!("角色 {} 对 {o} 的亲疏 {v} 超出 -3..3", r.id));
                 }
             }
+        }
+        if self.stage == Stage::K12 && self.topics.contains(&Topic::SexEd) {
+            errs.push("性教育题材只用于大学（stage: college）".into());
         }
         let mut qs = HashSet::new();
         for q in &self.survey {

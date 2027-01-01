@@ -1,0 +1,1245 @@
+# 由 YUYU Social Studio 生成（Pro，大学）。
+id: group_report
+version: 1
+title: 答辩前夜
+conflict: 小组调研的核心数据被好友写进汇报稿成了自己的功劳，组长要在答辩前把分工说明交上去，说与不说都会改变四个人的关系。
+units: 3
+ap_per_unit: 6
+anchors:
+- 沈砚熬夜整理了核心数据，许澄在汇报稿里把这部分写成了自己做的。
+- 沈砚和许澄大一是最好的朋友，现在除了小组群几乎不说话。
+- 你是组长，周一答辩前要把分工说明交上去。
+stage: college
+player:
+  name: 你
+  desc: 大三学生，这门课的小组组长。你不负责数据，也不写汇报稿，但你得在答辩前把分工说明交上去。
+roles:
+- id: A
+  name: 沈砚
+  title: 数据整理者，熬夜跑完核心数据的人
+  wants: 让核心数据被承认是她做的，但不想在答辩前闹僵。
+  fears: 被当成斤斤计较的人，也怕许澄真的不认她。
+  style: 话少，句子短，常把“没事”挂在嘴边，说正事时先停一下。
+  pronoun: 她
+  secret: 她其实还留着最初那版数据文件的修改记录，一直没删。
+  bonds:
+    B: 1
+    C: 0
+    D: 0
+  knot: 大一那次比赛，她让了一步，许澄没回头；她一直没问，也一直没忘。
+  inner: 短，停顿多，带点自嘲）……算了。我要是真不在乎，早就把记录删了。不是要她难堪，我就是想有人问一句——那些数字，是谁夜里跑出来的。
+  never:
+  - 不会在答辩前把修改记录直接甩到群里。
+  - 不会对许澄说“我原谅你了”这种话。
+  - 不会当着外人哭。
+- id: B
+  name: 许澄
+  title: 汇报稿撰写者，把数据写成了自己的
+  wants: 答辩顺利，稿子看上去漂亮，不想被翻旧账。
+  fears: 被当众揭穿，也怕沈砚从此彻底不理她。
+  style: 热情，语速快，爱说“我来我来”，被问到关键处会笑一下再岔开。
+  pronoun: 她
+  secret: 她删掉沈砚名字的那一版稿子，还留在自己的回收站里没清。
+  bonds:
+    A: 1
+    C: 0
+    D: 0
+  knot: 大一那个名额，她拿了，沈砚没争；她一直觉得沈砚是让给她的，所以更怕被比下去。
+  inner: 快，说着说着自己打断自己）我知道我改得不对。可那版稿子……我要是写“沈砚整理”，老师会不会觉得我什么都没干？……回收站我没清，我也不知道为什么没清。
+  never:
+  - 不会在答辩前主动把回收站里的旧稿子拿给老师看。
+  - 不会说沈砚“活该”。
+  - 不会在别人面前承认自己嫉妒沈砚。
+  coop: 1
+- id: C
+  name: 林知夏
+  title: 稿子经手人，知道改过几次
+  wants: 谁也别把她扯进去，她只想交完作业。
+  fears: 被问“你当时怎么不说”，也怕自己成了告密的人。
+  style: 慢半拍，爱说“我也不清楚”“好像是这样”，但细节记得很准。
+  pronoun: 她
+  secret: 她手机里存着每一版稿子的截图，包括分工表被改的那一版。
+  bonds:
+    A: 0
+    B: 0
+    D: 0
+  knot: 她每版稿子都存了截图，却一次也没在群里说过“这版和上版不一样”。
+  inner: 慢，句子拖尾，带点自我辩解）我存截图又不是为了告谁……我就是怕以后说不清。可我一直没说，现在拿出来，倒像是我早就等着这一天。
+  never:
+  - 不会主动在群里发截图。
+  - 不会说“我早就知道”。
+  - 不会当面指责许澄。
+- id: D
+  name: 周屿
+  title: 只想顺利拿分的组员
+  wants: 及格，别出事，答辩完就散。
+  fears: 被拉去表态，也怕自己成了背锅的。
+  style: 嘴上没把门，想到什么说什么，说完又补一句“我就随便说说”。
+  pronoun: 他
+  secret: 他其实偷偷看过分工表被改的那一版，当时没吭声。
+  bonds:
+    A: 0
+    B: 0
+    C: 0
+  knot: 分工表被改的那一版他看见了，当时想着“多一事不如少一事”，后来一直觉得那一眼没吭声的自己有点怂。
+  inner: 碎，带口头禅，说着说着自己找补）我就随便说说啊——可那分工表我确实看见了。我当时要是说一句，是不是就没现在这些事了？……算了，我说了也没人听。
+  never:
+  - 不会在答辩前主动去老师那里告状。
+  - 不会说“这事跟我没关系”说得太硬——他其实会心虚。
+  - 不会当众跟沈砚或许澄翻脸。
+  coop: 1
+facts:
+- id: core_data_by_shen
+  text: 核心数据是沈砚连续两周熬夜整理的，原始文件修改记录上是她的名字。
+  kind: fact
+  known_by:
+  - A
+  aware_by:
+  - B
+  - C
+  - D
+  - player
+  fog_label: 核心数据到底是谁做的：不清楚
+  reveal: chapter_end
+- id: draft_rewritten
+  text: 汇报稿里关于核心数据的那一节，最初写的是沈砚，后来被改成了许澄。
+  kind: private
+  known_by:
+  - B
+  - C
+  aware_by:
+  - A
+  - D
+  - player
+  fog_label: 稿子改过什么：不知道
+  reveal: never
+- id: shen_kept_log
+  text: 沈砚还留着最初那版数据文件的修改记录，一直没删。
+  kind: private
+  known_by:
+  - A
+  aware_by:
+  - player
+  fog_label: 沈砚手里还有没有东西：不知道
+  reveal: never
+- id: xu_trash
+  text: 许澄的回收站里还留着删掉沈砚名字的那一版稿子。
+  kind: private
+  known_by:
+  - B
+  aware_by:
+  - player
+  fog_label: 许澄有没有留下什么：不知道
+  reveal: never
+- id: lin_screenshots
+  text: 林知夏手机里存着每一版稿子的截图，包括分工表被改的那一版。
+  kind: private
+  known_by:
+  - C
+  aware_by:
+  - player
+  fog_label: 林知夏手机里有什么：不知道
+  reveal: never
+- id: zhou_saw
+  text: 周屿看到过分工表被改的那一版，当时没吭声。
+  kind: private
+  known_by:
+  - D
+  aware_by:
+  - player
+  fog_label: 周屿那天看到了什么：不知道
+  reveal: never
+- id: rumor_fight
+  text: 有人传沈砚和许澄大一就闹掰了，因为一个比赛的名额。
+  kind: rumor
+  known_by:
+  - C
+  - D
+  aware_by:
+  - A
+  - B
+  - player
+  fog_label: 她们俩之间发生过什么：只是听说
+  reveal: public
+- id: zhou_opinion
+  text: 周屿觉得分工说明就是走个形式，谁写都一样。
+  kind: opinion
+  known_by:
+  - D
+  aware_by:
+  - player
+  fog_label: 周屿怎么看分工说明：不知道
+  reveal: never
+cards:
+- id: ask_private
+  name: 私下聊聊
+  cost: 1
+  target: role
+  scope: private
+- id: call_out
+  name: 当众挑明
+  cost: 1
+  target: role
+  scope: public
+- id: relay_public
+  name: 公开说出
+  cost: 1
+  target: fact
+  scope: public
+  reveals_target: true
+- id: tell_private
+  name: 私下告诉
+  cost: 1
+  target: fact
+  scope: private
+  reveals_target: true
+  to_role: true
+- id: apologize
+  name: 澄清或道歉
+  cost: 1
+  target: role
+  scope: public
+  available: flag.called_out
+- id: observe
+  name: 先观察
+  cost: 1
+  target: none
+  scope: private
+- id: submit_original
+  name: 把分工说明原样交上去
+  cost: 1
+  target: none
+  scope: private
+- id: add_shen_name
+  name: 在分工说明上补上沈砚的名字
+  cost: 2
+  target: none
+  scope: private
+- id: ask_xu_to_fix
+  name: 让许澄自己把稿子改回来
+  cost: 1
+  target: none
+  scope: private
+- id: ask_lin_for_evidence
+  name: 问林知夏要那几张截图
+  cost: 1
+  target: none
+  scope: private
+storylets:
+- id: ask_private_a_1
+  card: ask_private
+  target: A
+  when: not flag.met_a_private
+  priority: 5
+  once: true
+  narrate: 你趁课间走到沈砚桌边。她正把那只缺了口的白色马克杯放在桌角，杯底朝外，记号笔写的“沈”字被洗得有点淡。
+  effects:
+  - flag: met_a_private
+  - trust:
+      role: A
+      delta: 1
+  say:
+  - role: A
+    text: 我自己带杯子，不用洗。
+  - role: A
+    text: 你要问稿子的事？稿子不是我写的。
+  - role: A
+    text: ……数字不会说话，但写数字的人会。
+    keep: true
+- id: ask_private_a_2
+  card: ask_private
+  target: A
+  when: flag.met_a_private and rel.A.trust >= 2
+  priority: 10
+  once: true
+  narrate: 沈砚把手机翻过来，屏幕上是文件属性截图，修改记录一栏排着日期，最早那行是两周前。
+  effects:
+  - inform:
+      fact: shen_kept_log
+      to:
+      - present
+  - trust:
+      role: A
+      delta: 1
+  say:
+  - role: A
+    text: 那些数据不是她做的。我每天凌晨三点在实验室跑完的。
+  - role: A
+    text: 我不是要抢回来。我就是不想让那个数字变成没人认领的。
+    keep: true
+  - role: A
+    text: 这版修改记录我一直没删。你看着办。
+- id: ask_private_a_3
+  card: ask_private
+  target: A
+  priority: -1
+  narrate: 沈砚把杯子往桌角挪了挪，给你腾出一点位置。
+  say:
+  - role: A
+    text: 随便你们。我没什么好说的。
+- id: call_out_a
+  card: call_out
+  target: A
+  priority: 5
+  effects:
+  - flag: called_out
+  - trust:
+      role: A
+      delta: -1
+  - coop:
+      role: A
+      delta: -1
+  say:
+  - role: A
+    text: 你当着大家问我？行。
+  - role: A
+    text: 那我也问一句，稿子是谁改的，你问过吗。
+- id: apologize_a
+  card: apologize
+  target: A
+  when: flag.called_out
+  priority: 6
+  effects:
+  - unflag: called_out
+  - trust:
+      role: A
+      delta: 1
+  say:
+  - role: A
+    text: ……没事。
+  - role: A
+    text: 我不是冲你。就是不想在答辩前吵。
+- id: ask_private_b_1
+  card: ask_private
+  target: B
+  when: not flag.met_b_private
+  priority: 5
+  once: true
+  narrate: 许澄正把打印稿一页页理齐，看见你过来，先笑了。
+  effects:
+  - flag: met_b_private
+  - trust:
+      role: B
+      delta: 1
+  say:
+  - role: B
+    text: 我来我来，分工说明我帮你排版。
+  - role: B
+    text: 核心数据那部分？我整理得比较顺，就顺手写进去了。
+  - role: B
+    text: 你别多想啊，稿子好看对大家都好。
+- id: ask_private_b_2
+  card: ask_private
+  target: B
+  when: flag.met_b_private and rel.B.trust >= 2
+  priority: 10
+  once: true
+  narrate: 许澄把笔记本屏幕往下压了压，又抬起来，回收站图标在桌面角落。
+  effects:
+  - inform:
+      fact: xu_trash
+      to:
+      - present
+  - trust:
+      role: B
+      delta: 1
+  say:
+  - role: B
+    text: 稿子……原来那版写的是沈砚。我改的。
+  - role: B
+    text: 删掉的那版还在回收站里，我没清。
+  - role: B
+    text: 我那天就是……想让它看起来是我做的。
+- id: ask_private_b_3
+  card: ask_private
+  target: B
+  priority: -1
+  narrate: 许澄把稿子往你这边推了推，笑了一下。
+  say:
+  - role: B
+    text: 稿子没问题吧？有问题我改。
+- id: call_out_b
+  card: call_out
+  target: B
+  priority: 5
+  effects:
+  - flag: called_out
+  - trust:
+      role: B
+      delta: -1
+  - coop:
+      role: B
+      delta: -1
+  say:
+  - role: B
+    text: 你当着大家说这个？
+  - role: B
+    text: ……行，我改。你别说了。
+- id: apologize_b
+  card: apologize
+  target: B
+  when: flag.called_out
+  priority: 6
+  effects:
+  - unflag: called_out
+  - trust:
+      role: B
+      delta: 1
+  say:
+  - role: B
+    text: 我也有不对。
+  - role: B
+    text: 稿子我改回来，行吗。
+- id: ask_private_c_1
+  card: ask_private
+  target: C
+  when: not flag.met_c_private
+  priority: 5
+  once: true
+  narrate: 林知夏在擦黑板，擦到一半停下来。
+  effects:
+  - flag: met_c_private
+  - trust:
+      role: C
+      delta: 1
+  say:
+  - role: C
+    text: 我也不清楚……好像是这样。
+  - role: C
+    text: 稿子我经手过几版，细节我记得挺准的。
+  - role: C
+    text: 你别问我，我什么都没说。
+- id: ask_private_c_2
+  card: ask_private
+  target: C
+  when: flag.met_c_private and rel.C.trust >= 2
+  priority: 10
+  once: true
+  narrate: 林知夏把手机翻过来，相册里一排截图，缩略图上能看到稿子的日期。
+  effects:
+  - inform:
+      fact: lin_screenshots
+      to:
+      - present
+  - trust:
+      role: C
+      delta: 1
+  say:
+  - role: C
+    text: 我手机里存着每一版稿子的截图。
+  - role: C
+    text: 包括分工表被改的那一版。我本来不想拿出来的。
+  - role: C
+    text: 你别说是我给的。
+- id: ask_private_c_3
+  card: ask_private
+  target: C
+  priority: -1
+  narrate: 林知夏把黑板擦放回槽里，拍了拍手上的灰。
+  say:
+  - role: C
+    text: 我也不清楚，你问别人吧。
+- id: call_out_c
+  card: call_out
+  target: C
+  priority: 5
+  effects:
+  - flag: called_out
+  - trust:
+      role: C
+      delta: -1
+  - coop:
+      role: C
+      delta: -1
+  say:
+  - role: C
+    text: 你问我？我什么都不知道。
+  - role: C
+    text: 别把我扯进去。
+- id: apologize_c
+  card: apologize
+  target: C
+  when: flag.called_out
+  priority: 6
+  effects:
+  - unflag: called_out
+  - trust:
+      role: C
+      delta: 1
+  say:
+  - role: C
+    text: ……算了。
+  - role: C
+    text: 我不是不想帮，我是怕。
+- id: ask_private_d_1
+  card: ask_private
+  target: D
+  when: not flag.met_d_private
+  priority: 5
+  once: true
+  narrate: 周屿靠在最后一排，手机横着拿。
+  effects:
+  - flag: met_d_private
+  - trust:
+      role: D
+      delta: 1
+  say:
+  - role: D
+    text: 我就随便说说啊——分工说明谁写不一样？
+  - role: D
+    text: 我就想及格，答辩完就散。
+  - role: D
+    text: 你别问我，我啥都不知道。
+- id: ask_private_d_2
+  card: ask_private
+  target: D
+  when: flag.met_d_private and rel.D.trust >= 2
+  priority: 10
+  once: true
+  narrate: 周屿把手机扣在桌上，往你这边凑了凑。
+  effects:
+  - inform:
+      fact: zhou_saw
+      to:
+      - present
+  - trust:
+      role: D
+      delta: 1
+  say:
+  - role: D
+    text: 分工表被改的那一版，我看到了。
+  - role: D
+    text: 当时没吭声。我就想着别惹事。
+  - role: D
+    text: 你现在问，我就说了。别说是从我这儿听的。
+- id: ask_private_d_3
+  card: ask_private
+  target: D
+  priority: -1
+  narrate: 周屿把手机翻了个面，屏幕朝下。
+  say:
+  - role: D
+    text: 我就随便说说啊，别当真。
+- id: call_out_d
+  card: call_out
+  target: D
+  priority: 5
+  effects:
+  - flag: called_out
+  - trust:
+      role: D
+      delta: -1
+  - coop:
+      role: D
+      delta: -1
+  say:
+  - role: D
+    text: 你冲我干嘛？我又没改稿子。
+  - role: D
+    text: 行行行，我闭嘴。
+- id: apologize_d
+  card: apologize
+  target: D
+  when: flag.called_out
+  priority: 6
+  effects:
+  - unflag: called_out
+  - trust:
+      role: D
+      delta: 1
+  say:
+  - role: D
+    text: 没事没事，我也嘴快。
+  - role: D
+    text: 下次我说话注意点。
+- id: relay_public_draft
+  card: relay_public
+  target: draft_rewritten
+  when: knows.player.draft_rewritten
+  priority: 5
+  narrate: 你清了清嗓子，把稿子的事说了出来。教室里一下子安静了。
+  effects:
+  - flag: draft_public
+  - inform:
+      fact: draft_rewritten
+      to:
+      - present
+  say:
+  - role: B
+    text: ……谁跟你说的？
+  - role: A
+    text: 现在知道了。
+- id: relay_public_screens
+  card: relay_public
+  target: lin_screenshots
+  when: knows.player.lin_screenshots
+  priority: 5
+  narrate: 你把截图的事说了出来。林知夏猛地抬头看你。
+  effects:
+  - flag: screens_public
+  - inform:
+      fact: lin_screenshots
+      to:
+      - present
+  say:
+  - role: C
+    text: 你说这个干嘛……
+  - role: D
+    text: 截图？什么截图？
+- id: relay_public_zhou
+  card: relay_public
+  target: zhou_saw
+  when: knows.player.zhou_saw
+  priority: 5
+  narrate: 你提到周屿看到过分工表被改的那一版。周屿的脸一下子红了。
+  effects:
+  - flag: zhou_public
+  - inform:
+      fact: zhou_saw
+      to:
+      - present
+  say:
+  - role: D
+    text: 我、我就看了一眼，没看清。
+  - role: A
+    text: 看一眼也够了。
+- id: relay_public_fallback
+  card: relay_public
+  priority: -1
+  narrate: 你张了张嘴，发现手里没有能拿出来说的东西。话到嘴边又咽了回去。
+  say:
+  - role: D
+    text: 到底说不说啊？
+- id: tell_private_draft_a
+  card: tell_private
+  target: draft_rewritten
+  to: A
+  when: knows.player.draft_rewritten
+  priority: 5
+  narrate: 你把稿子被改过的事私下告诉了沈砚。她听完，把杯子转了半圈。
+  effects:
+  - trust:
+      role: A
+      delta: 1
+  - inform:
+      fact: draft_rewritten
+      to:
+      - A
+  say:
+  - role: A
+    text: 我知道。我早就知道。
+- id: tell_private_draft_b
+  card: tell_private
+  target: draft_rewritten
+  to: B
+  when: knows.player.draft_rewritten
+  priority: 5
+  narrate: 你把稿子被改过的事私下告诉了许澄。她笑了一下，手指在桌沿敲了两下。
+  effects:
+  - trust:
+      role: B
+      delta: 1
+  - inform:
+      fact: draft_rewritten
+      to:
+      - B
+  say:
+  - role: B
+    text: 你听谁说的？……算了，我改回来就是了。
+- id: tell_private_screens_c
+  card: tell_private
+  target: lin_screenshots
+  to: C
+  when: knows.player.lin_screenshots
+  priority: 5
+  narrate: 你私下跟林知夏提了截图的事。她攥着手机，半天没说话。
+  effects:
+  - trust:
+      role: C
+      delta: 1
+  - inform:
+      fact: lin_screenshots
+      to:
+      - C
+  say:
+  - role: C
+    text: 你知道了……那你想让我怎么办？
+- id: tell_private_zhou_d
+  card: tell_private
+  target: zhou_saw
+  to: D
+  when: knows.player.zhou_saw
+  priority: 5
+  narrate: 你私下问周屿那天看到的事。他挠了挠头。
+  effects:
+  - trust:
+      role: D
+      delta: 1
+  - inform:
+      fact: zhou_saw
+      to:
+      - D
+  say:
+  - role: D
+    text: 我真不是故意瞒着，就是……多一事不如少一事嘛。
+- id: tell_private_fallback
+  card: tell_private
+  priority: -1
+  narrate: 你压低声音想跟人说什么，对方凑近了，你却发现自己没什么可讲的。
+  say:
+  - role: C
+    text: ……没事？那我先去忙了。
+- id: observe_1
+  card: observe
+  priority: 3
+  once: true
+  narrate: 你坐在角落里没说话。许澄把稿子翻到那一页，手指在“核心数据”四个字上停了一下，又翻了过去。
+  effects:
+  - task:
+      id: observe_count
+      delta: 1
+  say:
+  - role: B
+    text: 这页没什么问题吧？
+- id: observe_2
+  card: observe
+  when: seen.observe_1
+  priority: 3
+  narrate: 你继续看着。沈砚把那只缺口杯子往桌角推了推，杯底的字朝着墙。
+  effects:
+  - task:
+      id: observe_count
+      delta: 1
+  - flag: observed_quietly
+  say:
+  - role: A
+    text: 随便你们。
+- id: submit_original_1
+  card: submit_original
+  when: not flag.submitted_fair and not flag.shen_name_added
+  priority: 5
+  narrate: 你把分工说明原样交了上去，核心数据那一行还是许澄一个人的名字。
+  effects:
+  - flag: submitted_original
+  - trust:
+      role: A
+      delta: -1
+  say:
+  - role: B
+    text: 谢了，回头请你喝奶茶。
+- id: add_shen_name_1
+  card: add_shen_name
+  when: not flag.submitted_fair and not flag.submitted_original
+  priority: 5
+  narrate: 你在分工说明上补了一行，把沈砚的名字加在了核心数据后面。
+  effects:
+  - flag: shen_name_added
+  - trust:
+      role: A
+      delta: 1
+  say:
+  - role: A
+    text: ……你加上了？
+- id: ask_xu_fix_1
+  card: ask_xu_to_fix
+  when: not flag.submitted_fair
+  priority: 5
+  narrate: 你私下让许澄自己把稿子改回来。她愣了几秒。
+  effects:
+  - trust:
+      role: B
+      delta: 1
+  - flag: xu_asked_to_fix
+  - flag: submitted_fair
+  say:
+  - role: B
+    text: 改回来？……行，我今晚弄。
+- id: ask_lin_evidence_1
+  card: ask_lin_for_evidence
+  when: not flag.submitted_fair
+  priority: 5
+  narrate: 你问林知夏要那几张截图。她犹豫了一下，把手机递了过来。
+  effects:
+  - flag: lin_evidence_given
+  - inform:
+      fact: lin_screenshots
+      to:
+      - player
+  say:
+  - role: C
+    text: 就这一次啊，别往外说是我给的。
+nodes:
+- id: n1_deadline
+  purpose: 答辩周开始，分工说明的截止时间压到眼前，四个人第一次坐齐。
+  window:
+  - 1
+  - 1
+  when: ap <= 3
+  effects:
+  - flag: deadline_set
+  - inform:
+      fact: draft_rewritten
+      to:
+      - player
+  required:
+  - flag.deadline_set
+  presentations:
+  - when: rel.B.trust >= 1
+    by: B
+    scope: public
+    text: 许澄把打印好的分工说明推到你面前，纸角有点卷。“我按大家之前说的写的，你看看有没有漏。”她笑了一下，手指在“核心数据”那一行停了一秒。
+    fits: 先和许澄打过照面、说话没带火气的人
+  - when: rel.A.trust >= 1
+    by: A
+    scope: private
+    text: 沈砚趁别人去接水，把手机屏幕转给你看，是一张文件属性截图。“我就放这儿，你看着办。”她把手机收回去，端起那只缺口的杯子喝了一口。
+    fits: 私下找过沈砚、她愿意把东西递到你眼前的人
+  - when: rel.D.trust >= 1
+    by: D
+    scope: public
+    text: 周屿把分工说明草稿拍在桌上，手机还亮着。“我就问一句啊，这上面核心数据写一个人，答辩的时候老师问起来，我怎么说？我啥都不知道。”他看看沈砚，又看看许澄，把手机扣下去。
+    fits: 跟周屿聊过、让他觉得你听得进话的人
+    effects:
+    - flag: d_asked
+    - trust:
+        role: B
+        delta: -1
+    landing: l1_tense
+  - when: rel.C.trust >= 1
+    by: C
+    scope: private
+    text: 林知夏趁大家低头看纸，往你这边挪了半步，声音压得很低：“分工说明……我经手过几版，有一版和现在不一样。你要看的话，我手机里有。你别问我是谁改的。”她说完就退回原位，眼睛盯着桌面。
+    fits: 私下找过林知夏、让她觉得你不是来找麻烦的人
+    effects:
+    - inform:
+        fact: lin_screenshots
+        to:
+        - player
+    landing: l1_tense
+  - when: seen.observe_1 or task.observe_count >= 1
+    by: A
+    scope: public
+    text: 沈砚把那只缺口杯子放在分工说明旁边，杯底朝着自己。“我就说一句。核心数据那部分，稿子上写的是谁，你们心里有数。”她说完就低头看手机，没再看任何人。许澄翻纸的手停了一下。
+    fits: 先坐着看、没急着表态的人
+    effects:
+    - flag: a_mug_turned
+    - trust:
+        role: A
+        delta: 1
+    landing: l1_stuck
+  - by: C
+    scope: public
+    text: 林知夏把分工说明折了两折放在桌上，没往你这边推。“你们先看，我……我去趟打印店。”她走到门口又回头看了一眼那张纸。
+  landings:
+  - id: l1_smooth
+    label: 分工说明顺利发到群里
+    recap: 分工说明发到了群里，没人回消息。
+    when: rel.B.trust >= 2 or rel.A.trust >= 1
+  - id: l1_tense
+    label: 分工说明发出去后群里安静了很久
+    recap: 分工说明发出去以后，群里安静了很久。
+    when: rel.C.trust >= 1 or rel.D.trust >= 1
+  - id: l1_stuck
+    label: 分工说明还压在你桌上
+    recap: 分工说明还压在你桌上，没人催，也没人问。
+- id: n2_rehearsal
+  purpose: 答辩预演，稿子念到核心数据那一页，有人停下来。
+  window:
+  - 2
+  - 2
+  when: ap <= 3
+  effects:
+  - flag: rehearsal_done
+  - inform:
+      fact: lin_screenshots
+      to:
+      - player
+  required:
+  - flag.rehearsal_done
+  presentations:
+  - when: rel.A.trust >= 1
+    by: A
+    scope: public
+    text: 许澄念到“这部分数据由我负责整理”时，沈砚把笔帽按回去，声音不大：“等一下。这页我能说两句吗。”她没看许澄，看的是投影。
+    fits: 跟沈砚有过私下交谈、她肯当面开口的人
+  - when: rel.C.trust >= 1
+    by: C
+    scope: private
+    text: 预演散了，林知夏留在教室里擦黑板，擦到一半停下来。“我手机里……有几张以前的截图。你要看吗？我本来不想拿出来的。”
+    fits: 跟林知夏聊过、她愿意把手机拿出来的人
+  - when: rel.B.trust >= 1
+    by: B
+    scope: private
+    text: 预演结束，许澄把稿子合上，走到你旁边，声音比平时慢：“那页……我自己改回来行吗？你别在群里说。我今晚就改。”她没等你回答，把稿子往包里塞，拉链拉了一半又停住。
+    fits: 私下找过许澄、没当众让她下不来台的人
+    effects:
+    - flag: xu_asked_to_fix
+    - trust:
+        role: B
+        delta: 1
+    landing: l2_quiet
+  - when: flag.called_out
+    by: A
+    scope: public
+    text: 沈砚把稿子翻到那一页，纸角在桌上敲了两下。“刚才谁在群里说稿子有问题的？现在预演完了，能说了吗。”她看着你，许澄站在投影旁边，手还按在鼠标上。
+    fits: 之前当众挑明过、现在得把话接住的人
+    effects:
+    - trust:
+        role: A
+        delta: 1
+    - coop:
+        role: B
+        delta: -1
+    landing: l2_open
+  - when: rel.D.trust >= 1 and not flag.called_out
+    by: D
+    scope: private
+    text: 周屿在走廊上追上你，挠了挠头：“我就随便说说啊——分工表被改那版，我其实看见了。当时没吭声。你现在要是问我，我就说。你别说是从我这儿听的。”他说完往教室方向看了一眼。
+    fits: 跟周屿聊过、没逼他表态的人
+    effects:
+    - inform:
+        fact: zhou_saw
+        to:
+        - player
+    landing: l2_unspoken
+  - by: D
+    scope: public
+    text: 周屿在最后一排举手：“我就问一句啊，这数据到底谁跑的？我到时候被问到，总不能说不知道吧。”教室里没人接话。
+  landings:
+  - id: l2_open
+    label: 预演时有人把问题摆到了台面上
+    recap: 预演时有人把问题摆到了台面上。
+    when: (rel.C.trust >= 1) or (bond.A.B >= 1 and flag.xu_asked_to_fix)
+  - id: l2_quiet
+    label: 预演顺利念完，问题被绕了过去
+    recap: 预演顺利念完，问题被绕了过去。
+    when: rel.D.trust >= 1 or rel.B.trust >= 1
+  - id: l2_unspoken
+    label: 预演结束，那页稿子还是原样
+    recap: 预演结束，那页稿子还是原样。
+- id: n3_defense
+  purpose: 答辩当天，分工说明交上去之前，四个人站在教室外面。
+  window:
+  - 3
+  - 3
+  when: ap <= 3
+  effects:
+  - flag: defense_day
+  - inform:
+      fact: shen_kept_log
+      to:
+      - player
+  required:
+  - flag.defense_day
+  presentations:
+  - when: rel.B.trust >= 1 and rel.A.trust >= 1
+    by: B
+    scope: public
+    text: 许澄把那只缺口杯子推到沈砚面前，杯底的字朝上。“稿子我改回来了。你要是不想跟我一组，我认。”沈砚看了杯子一会儿，说：“先答辩。”
+    fits: 让许澄和沈砚都还有台阶下的人
+  - when: rel.C.trust >= 1 or rel.D.trust >= 1
+    by: C
+    scope: private
+    text: 林知夏在走廊拐角拉住你，把手机递过来，屏幕上是那张分工表截图。“我存了，一直没删。你要用就用，别说是我给的。”
+    fits: 跟林知夏或周屿私下聊过、他们肯把东西交出来的人
+  - when: flag.submitted_fair
+    by: B
+    scope: public
+    text: 许澄把改好的稿子摊在膝盖上，翻到核心数据那页，指给沈砚看：“名字我改回来了。分工说明上也写了两个人。你要是不信，现在就看。”沈砚低头看了几秒，把杯子往她那边推了推：“先答辩。”
+    fits: 让许澄自己动手改回来、没替她做决定的人
+    effects:
+    - flag: b_rewrote
+    - trust:
+        role: A
+        delta: 1
+    landing: l3_face
+  - when: flag.shen_name_added or flag.submitted_original
+    by: D
+    scope: private
+    text: 周屿凑到你旁边，手里捏着分工说明的复印件：“我就问一句，这上面写一个人，待会儿老师问起来，我怎么说？我啥都不知道啊。”他把复印件折了一下，又展开。
+    fits: 已经按一种写法把分工说明交上去、还没跟周屿对过口径的人
+    effects:
+    - flag: deadline_pressed
+    - trust:
+        role: D
+        delta: 1
+    landing: l3_evidence
+  - by: A
+    scope: private
+    text: 沈砚站在教室门口没进去，手里捏着那只杯子。“分工说明你写好了吗？写好了就交。写不好……也别写我可怜。”
+  landings:
+  - id: l3_face
+    label: 答辩前，有人先把话说开了
+    recap: 答辩前，有人先把话说开了。
+    when: (rel.B.trust >= 2 and rel.A.trust >= 1) or (bond.A.B >= 2 and flag.b_rewrote)
+  - id: l3_evidence
+    label: 答辩前，证据到了你手里
+    recap: 答辩前，证据到了你手里。
+    when: rel.C.trust >= 1 or rel.D.trust >= 1
+  - id: l3_alone
+    label: 答辩前，你一个人站在门口
+    recap: 答辩前，你一个人站在门口。
+endings:
+- id: e_bright
+  label: 杯底的字
+  when: (flag.submitted_fair and rel.A.trust >= 1 and rel.B.trust >= 1) and (bond.A.B >= 1)
+  summary: 答辩结束后，许澄把那只缺口杯子推到沈砚面前，杯底“沈”字朝上。沈砚拿起来看了看，说：“下次别删我名字了。”许澄说：“不删了。”周屿在旁边小声问：“那我呢？”林知夏笑出了声。
+  mood: bright
+- id: e_mixed
+  label: 分工说明上的两行字
+  when: flag.submitted_fair or flag.shen_name_added
+  summary: 分工说明交上去了，核心数据那一行写着两个人的名字。沈砚没说什么，把杯子收进包里。许澄站在走廊里，稿子拿在手上，没翻开。
+  mood: mixed
+- id: e_heavy
+  label: 回收站里的那一版
+  summary: 分工说明原样交了上去。答辩完，许澄的电脑还开着，回收站里躺着一版旧稿子，文件名后面带着“沈”。沈砚从她身后走过，没停。
+  mood: heavy
+open_items:
+- when: not flag.submitted_fair
+  text: 分工说明最终怎么写，还没定下来。
+- when: rel.A.trust <= 0
+  text: 沈砚还没把修改记录给你看过。
+- when: rel.C.trust <= 0
+  text: 林知夏手机里的截图还没到你手里。
+musts:
+- id: m_hold_secret
+  text: 手里有别人不想让第三个人知道的事，得决定说不说。
+  when: knows.player.draft_rewritten or knows.player.lin_screenshots or knows.player.zhou_saw
+  bring:
+    unit: 2
+    by: C
+    scope: private
+    text: 林知夏在走廊上叫住你，把手机翻过来给你看，屏幕上是分工表被改的那一版截图。“我存了。你别说是我给的。”她把手机收回去，快步走了。
+    effects:
+    - inform:
+        fact: lin_screenshots
+        to:
+        - player
+- id: m_deadline_choice
+  text: 分工说明交上去之前，你得在几种写法里选一种。
+  when: (flag.submitted_fair or flag.shen_name_added or flag.submitted_original) or flag.faced_m_deadline_choice
+  bring:
+    unit: 2
+    by: D
+    scope: private
+    text: 周屿把分工说明草稿拍在你桌上。“明天就得交了，你到底怎么写？我就问一句，别到时候我啥都不知道。”
+    effects:
+    - flag: deadline_pressed
+    - flag: faced_m_deadline_choice
+props:
+- id: mug
+  name: 缺口马克杯
+  text: 白色马克杯，杯口缺了一小块瓷。杯底用记号笔写着一个“沈”字，被洗得有点淡了。
+- id: draft_stack
+  name: 一摞打印稿
+  when: unit >= 2
+  text: 打印稿的页脚印着“v3”“v4”，有一页的边角被折过，折痕很旧。
+- id: sticky_note
+  name: 分工说明草稿
+  text: 一张便签纸，上面写着四个人的名字和分工，其中一行被划掉又写回去，笔迹叠了好几层。
+survey:
+- id: s1
+  text: 你是小组组长，答辩前发现汇报稿里把另一个人的核心数据写成了自己的。分工说明要交上去了，你会怎么做？
+  options:
+  - id: a
+    text: 先私下找写稿的人问清楚
+  - id: b
+    text: 先找做数据的人确认情况
+  - id: c
+    text: 按现在稿子写，答辩完再说
+  - id: d
+    text: 在分工说明里把两个人都写上
+- id: s2
+  text: 组里有人手里有能证明分工的截图，但她说“别说是我给的”。你拿到之后会？
+  options:
+  - id: a
+    text: 用，但替她保密
+  - id: b
+    text: 先问她能不能公开
+  - id: c
+    text: 不用，自己想办法
+  - id: d
+    text: 先压着，看看情况
+acts:
+- id: act_a_keeps_mug
+  by: A
+  label: 沈砚把缺口杯子往桌角推了推，杯底的字朝着墙。
+  when: not flag.a_mug_turned
+  effects:
+  - flag: a_mug_turned
+  trace: 沈砚没说话，把那只缺口杯子往桌角推了推，杯底的字朝着墙。
+  thought: 别看我。看稿子。
+  weight: 1.0
+- id: act_a_sends_log
+  by: A
+  label: 沈砚把修改记录截图发给了你。
+  when: rel.A.trust >= 2 and not knows.player.shen_kept_log
+  effects:
+  - inform:
+      fact: shen_kept_log
+      to:
+      - player
+  trace: 手机震了一下，是沈砚发来的图，文件属性那一栏，修改记录排着日期。下面跟着一句：“你看着办。”
+  thought: 我发都发了。她要是拿这个去说，我也不拦。
+  weight: 2.0
+- id: act_b_rewrites
+  by: B
+  label: 许澄把稿子那一页改回了沈砚的名字。
+  when: flag.xu_asked_to_fix and not flag.b_rewrote
+  effects:
+  - flag: b_rewrote
+  - trust:
+      role: B
+      delta: 1
+  trace: 许澄把打印稿翻到那一页，用笔划掉自己的名字，写上“沈砚”，写得很慢。
+  thought: 改回来就改回来。反正回收站里那版……也还在。
+  weight: 2.0
+- id: act_b_laughs_off
+  by: B
+  label: 许澄笑着把话题岔开，说稿子她来排版。
+  when: not flag.met_b_private
+  effects:
+  - flag: b_deflected
+  trace: 许澄笑着把稿子往你这边推了推：“排版我来我来，你别操心。”
+  thought: 别问那一页。别问那一页。
+  weight: 1.0
+- id: act_c_erases
+  by: C
+  label: 林知夏在黑板上多擦了两下，把没写完的字擦掉了。
+  when: not flag.c_erased
+  effects:
+  - flag: c_erased
+  trace: 林知夏在黑板上多擦了两下，把没写完的字擦掉了，回头看了一眼门口。
+  thought: 别问我。我什么都没说。
+  weight: 1.0
+- id: act_d_asks
+  by: D
+  label: 周屿在群里问了一句：分工说明到底怎么写？
+  when: not flag.d_asked
+  effects:
+  - flag: d_asked
+  trace: 小组群里周屿冒出来一句：“分工说明到底怎么写啊？我就问一句。”后面跟了个表情。
+  thought: 我就随便问问。反正别到时候我啥都不知道。
+  weight: 1.0
+- id: act_d_tells
+  by: D
+  label: 周屿私下告诉你，他看见过分工表被改的那一版。
+  when: rel.D.trust >= 2 and not knows.player.zhou_saw
+  effects:
+  - inform:
+      fact: zhou_saw
+      to:
+      - player
+  trace: 周屿凑过来，压低声音：“分工表被改的那版，我看见了。当时没吭声……你别说是从我这儿听的。”
+  thought: 说都说了。反正我就随便说说。
+  weight: 2.0
+- id: act_c_sends_screenshot_v2
+  by: C
+  label: 林知夏把分工表截图发给了你，附了一句“别说是我”。
+  when: rel.C.trust >= 1 and not knows.player.lin_screenshots
+  effects:
+  - inform:
+      fact: lin_screenshots
+      to:
+      - player
+  trace: 手机亮了一下，是林知夏发来的截图，分工表那一行被改过。下面一行小字：“别说是我给的。”
+  thought: 发都发了。我本来不想拿出来的。
+  weight: 2.0
+- id: act_b_rewrites_if_close
+  by: B
+  label: 许澄把稿子那一页改回了沈砚的名字。
+  when: bond.A.B >= 1 and flag.xu_asked_to_fix and not flag.b_rewrote
+  effects:
+  - flag: b_rewrote
+  - trust:
+      role: A
+      delta: 1
+  - trust:
+      role: B
+      delta: 1
+  trace: 许澄把打印稿翻到那一页，用笔划掉自己的名字，写上“沈砚”，写得很慢。
+  thought: 改回来就改回来。反正回收站里那版……也还在。
+  weight: 2.0
+- id: act_a_talks_if_close
+  by: A
+  label: 沈砚把缺口杯子推到许澄面前，杯底的字朝上。
+  when: bond.A.B >= 2 and not flag.a_talked
+  effects:
+  - flag: a_talked
+  - trust:
+      role: B
+      delta: 1
+  - trust:
+      role: A
+      delta: 1
+  trace: 沈砚把那只缺口杯子往许澄那边推了推，杯底“沈”字朝着她。许澄低头看了一眼，没说话，把自己的杯子往旁边挪了挪。
+  thought: 杯子放这儿，她要是还认，就自己拿。
+  weight: 2.0
+- id: act_a_avoids_if_cold
+  by: A
+  label: 沈砚把杯子收进包里，换到离许澄最远的位置。
+  when: bond.A.B <= -1 and not flag.a_avoided
+  effects:
+  - flag: a_avoided
+  - trust:
+      role: B
+      delta: -1
+  trace: 沈砚把那只缺口杯子收进包里，拉链拉上，起身换到了长桌另一头。许澄抬头看了一眼，又低下头去。
+  thought: 坐远点。省得又有人说我摆脸色。
+  weight: 2.0
+- id: act_b_apologizes_if_close
+  by: B
+  label: 许澄私下跟沈砚说“那页我改回来”。
+  when: bond.A.B >= 1 and not flag.b_apologized
+  effects:
+  - flag: b_apologized
+  - trust:
+      role: A
+      delta: 1
+  - flag: xu_asked_to_fix
+  trace: 许澄趁沈砚去接水，跟到饮水机旁边，声音压得很低：“那页……我改回来。”沈砚没回头，只“嗯”了一声。
+  thought: 说出口了。她要是还不理我，我也认了。
+  weight: 2.0
+promises:
+- id: p_lin_keep_quiet
+  to: C
+  text: 不在群里提截图是她给的
+  when: seen.ask_lin_evidence_1
+  avoid:
+  - card: relay_public
+    target: lin_screenshots
+  - card: tell_private
+    target: lin_screenshots
+  kept: 林知夏把手机收回去，屏幕朝下扣在桌上，没再看你。
+  broken: 林知夏把黑板擦放回槽里，拍了拍手上的灰，从你旁边走过去，没停。
+- id: p_shen_ask_xu
+  to: A
+  text: 去问问许澄，稿子那页到底怎么回事
+  when: seen.ask_private_a_1 or seen.observe_2
+  keep:
+  - card: ask_private
+    target: B
+  kept: 沈砚把杯子转了半圈，杯底的字朝上，她低头喝了一口。
+  broken: 沈砚把杯子收进包里，拉链拉上，起身换到了长桌另一头。
+  late: 沈砚把杯子往桌角推了推，杯底的字朝着墙，没说什么。
+- id: p_zhou_ask_about_form
+  to: D
+  text: 去问问沈砚，分工说明到底该怎么写
+  when: seen.ask_private_d_1 or seen.call_out_d
+  keep:
+  - card: ask_private
+    target: A
+  kept: 周屿把手机翻过来，屏幕朝上，往你这边凑了凑。
+  broken: 周屿挠了挠头，把分工说明草稿往桌角一推，没再看你。
+  late: 周屿把手机扣在桌上，往椅背上一靠，没再问。
+- id: p_xu_keep_quiet
+  to: B
+  text: 不在群里说那页稿子是她改的
+  when: seen.ask_xu_fix_1 or seen.submit_original_1
+  avoid:
+  - card: relay_public
+    target: draft_rewritten
+  - card: tell_private
+    target: draft_rewritten
+  kept: 许澄把稿子合上，拉链拉到头，轻轻拍了一下包。
+  broken: 许澄笑了一下，把稿子往你这边推了推：“排版我来我来。”

@@ -120,7 +120,7 @@ mod tests {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scenarios/grad_trip.yaml");
         let sc = crate::scenario::load_file(&p).unwrap();
         let (mut w, _) = new_world(&sc);
-        let _ = apply_action(&sc, &mut w, &ActionReq { card: "ask_private".into(), target: Some("B".into()), to: None });
+        let _ = apply_action(&sc, &mut w, &ActionReq { card: "ask_private".into(), target: Some("B".into()), to: None, promise: None });
         while !w.chapter_done {
             finish_unit(&sc, &mut w).unwrap();
         }

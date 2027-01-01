@@ -39,10 +39,44 @@ fn implied(sc: &Scenario, when: &Option<String>, who: &str, fact: &str) -> bool 
 fn can_know(sc: &Scenario, who: &str, fact: &str, when: &Option<String>, effects: &[Effect], about: Option<&str>) -> bool {
     sc.fact(fact).is_some_and(|f| f.known_by.iter().any(|p| p == who))
         || about == Some(fact) // 玩家正在说的就是这件事
-        || sc.nodes.iter().any(|n| informs(&n.effects, who, fact, true)) // 关键节点会让大家知道
+        || sc.nodes.iter().any(|n| informs(&n.effects, who, fact, true) || n.presentations.iter().any(|p| informs(&p.effects, who, fact, true))) // 关键节点会让大家知道
         || implied(sc, when, who, fact)
         // 这一步由别人或旁白带出来、同时也告诉了他。只告诉在场者不算：那可能正是他自己说的
         || informs(effects, who, fact, false)
+}
+
+/// 原有的信息里，后来被加成“一开始就知道”的人：（信息，谁）。
+pub fn early(before: &Value, after: &Value) -> Vec<(String, String)> {
+    let list = |f: &Value| f["known_by"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>();
+    let mut out = Vec::new();
+    for f in after["facts"].as_array().into_iter().flatten() {
+        let Some(old) = before["facts"].as_array().into_iter().flatten().find(|o| o["id"] == f["id"]) else { continue };
+        let had = list(old);
+        out.extend(list(f).into_iter().filter(|w| !had.contains(w)).map(|w| (f["id"].as_str().unwrap_or("").to_string(), w)));
+    }
+    out
+}
+
+/// 故事里有一步专门让他得知这件事，他就不能一开始就知道。这样的改动退回去。
+pub fn keep_late(before: &Value, after: &mut Value, log: &mut Vec<String>) {
+    fn tells(v: &Value, fact: &str, who: &str) -> bool {
+        match v {
+            Value::Object(o) => o.get("inform").is_some_and(|i| i["fact"] == fact && i["to"].as_array().is_some_and(|t| t.iter().any(|x| x == who))) || o.values().any(|x| tells(x, fact, who)),
+            Value::Array(a) => a.iter().any(|x| tells(x, fact, who)),
+            _ => false,
+        }
+    }
+    for (fact, who) in early(before, after) {
+        if !tells(after, &fact, &who) {
+            continue;
+        }
+        for f in after["facts"].as_array_mut().into_iter().flatten().filter(|f| f["id"] == fact.as_str()) {
+            if let Some(a) = f["known_by"].as_array_mut() {
+                a.retain(|x| x != who.as_str());
+            }
+        }
+        log.push(format!("{who} 是在故事里才得知 {fact} 的，没有改成一开始就知道"));
+    }
 }
 
 /// 程序能直接推出来的矛盾：这个人把一件他自己不知道的事告诉了玩家。
@@ -59,7 +93,7 @@ pub fn facts_told(sc: &Scenario) -> Vec<String> {
         let Some(who) = s.target.as_deref().filter(|t| s.say.iter().all(|l| l.role == *t)) else { continue };
         for f in s.effects.iter().filter_map(|e| e.inform.as_ref()).filter(|i| i.to.iter().any(|t| t == "player" || t == "present" || t == "all")).map(|i| i.fact.as_str()) {
             if s.narrate.is_none() && !can_know(sc, who, f, &s.when, &[], None) {
-                out.push(format!("设定：事件素材 {} 里{}告诉玩家“{}”（{f}），可{}自己没有途径知道这件事。换一个知道的人来说，或把 {who} 加进这条信息的 known_by", s.id, name(who), text(f), name(who)));
+                out.push(format!("设定：事件素材 {} 里{}告诉玩家“{}”（{f}），可{}自己没有途径知道这件事。换一个知道的人来说；或者在这之前让别人告诉他（那条素材加 inform，to 写 {who}），这一条用 when: knows.{who}.{f} 接在后面", s.id, name(who), text(f), name(who)));
             }
         }
     }
@@ -133,7 +167,14 @@ fn lines(sc: &Scenario) -> Vec<Said> {
     }
     for n in &sc.nodes {
         for p in &n.presentations {
-            out.push(Said { at: format!("节点 {}", n.id), who: p.by.clone(), text: p.text.clone(), when: p.when.clone(), effects: n.effects.clone(), about: None });
+            out.push(Said { at: format!("节点 {}", n.id), who: p.by.clone(), text: p.text.clone(), when: p.when.clone(), effects: n.effects.iter().chain(&p.effects).cloned().collect(), about: None });
+        }
+    }
+    for p in &sc.promises {
+        for (k, t, when) in [("做到", &p.kept, &p.when), ("没做到", &p.broken, &p.when), ("来不及", &p.late, &p.void)] {
+            if !t.is_empty() {
+                out.push(Said { at: format!("约定 {} {k}之后", p.id), who: p.to.clone(), text: t.clone(), when: when.clone(), effects: vec![], about: None });
+            }
         }
     }
     for m in &sc.musts {
@@ -142,6 +183,74 @@ fn lines(sc: &Scenario) -> Vec<Said> {
         }
     }
     out
+}
+
+const PLEDGE: &str = "你是剧本核对员。学生在故事里可以答应别人一件事，后来做没做到，程序看学生出了哪张行动卡，再放出对应的一小段文字。逐条核对：\
+action：列出的行动并不是答应的那件事（答应的是 A，行动做的是 B；或者做了那个行动，别人也不会认为他履行或违背了这件事）；\
+result：某一段文字说了一件换一种玩法就不一定成立的事。程序放出文字时只知道“做到了 / 没做到 / 来不及”这一点，除此之外，\
+断定学生还做了什么（“你直接去问别人了？”）、别人后来做了什么（“她已经自己去问过了”）、关键场面或结局的结果，都算；来不及的文字写得像已经做到了，或者没做到的文字写得像做到了，也算；\
+preach：文字在说教、责备学生，或点明道理；\
+odd：“你答应过某某：……”读不通，或者那个人根本没有理由在意这件事。\
+那个人表现出失望、松一口气、收起东西这类反应是应该有的，不算问题；来不及的文字提到标出来的“来不及的原因”，不算。拿不准就算没问题。\
+只输出 json：{\"items\": [{\"n\": 编号, \"reason\": 二十几个字的判断, \"problem\": null 或 \"action\" / \"result\" / \"preach\" / \"odd\"}]}";
+
+/// 约定的行动和文字对不对得上。只核 only 里的。没跑成返回 None。
+/// `strict`：刚生成的，重写一次很便宜，两遍里有一遍认为不对就报；作者的稿子要两遍都这样认为才报。
+pub async fn pledges(llm: &Llm, sc: &Scenario, only: &BTreeSet<String>, strict: bool) -> Option<Vec<Value>> {
+    let ps: Vec<_> = sc.promises.iter().filter(|p| only.contains(&p.id)).collect();
+    if ps.is_empty() {
+        return Some(vec![]);
+    }
+    let name = |id: &str| sc.role(id).map(|r| r.name.clone()).or(sc.fact(id).map(|f| format!("“{}”", f.text))).unwrap_or_default();
+    let acts = |ms: &[crate::scenario::Match]| {
+        ms.iter()
+            .map(|m| format!("{}{}{}", sc.card(&m.card).map_or("", |c| c.name.as_str()), m.target.as_deref().map(|t| format!(" {}", name(t))).unwrap_or_default(), m.to.as_deref().map(|t| format!("，告诉{}", name(t))).unwrap_or_default()))
+            .collect::<Vec<_>>()
+            .join("；或 ")
+    };
+    let item = |i: usize, p: &crate::scenario::PromiseDef| {
+        let how = if p.keep.is_empty() { "答应的是不做某事，违背它的行动程序已经列好，不用核对行动，只看文字".to_string() } else { format!("做了就算做到的行动：{}", acts(&p.keep)) };
+        let late = if p.late.is_empty() { String::new() } else { {
+            let why = p.void.as_deref().map(|v| sc.nodes.iter().find(|n| v.contains(&format!("node.{}", n.id))).map_or(v.to_string(), |n| format!("“{}”已经发生", n.purpose))).unwrap_or_else(|| "一直没有机会做".into());
+            format!("\n   来不及（原因：{why}）时看到：{}", p.late)
+        } };
+        format!("{}. 你答应过{}：{}\n   {how}\n   做到之后看到：{}\n   没做到时看到：{}{late}", i + 1, name(&p.to), p.text, p.kept, p.broken)
+    };
+    let scenes: Vec<String> = sc.nodes.iter().map(|n| format!("- {}（可能的结果：{}）", n.purpose, n.landings.iter().map(|l| l.label.as_str()).collect::<Vec<_>>().join(" / "))).collect();
+    let ends: Vec<&str> = sc.endings.iter().map(|e| e.label.as_str()).collect();
+    let head = format!("背景：{}\n关键场面：\n{}\n结局：{}\n", sc.conflict, scenes.join("\n"), ends.join(" / "));
+    let ask = |ns: &[usize]| format!("{head}\n{}\n\n请输出 json。", ns.iter().enumerate().map(|(i, n)| item(i, ps[*n])).collect::<Vec<_>>().join("\n"));
+    let kind = |k: &str| match k {
+        "action" => Some("行动和答应的事不是一回事"),
+        "result" => Some("文字替别的事下了结论"),
+        "preach" => Some("文字在说教或责备"),
+        "odd" => Some("这件事读不通"),
+        _ => None,
+    };
+    // ns 是这次问的那几条，编号从 1 起
+    let bad = |v: &Value, ns: &[usize]| -> Vec<(usize, &'static str, String)> {
+        v["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|x| x["problem"] != "action" || x["n"].as_u64().and_then(|n| ns.get((n as usize).wrapping_sub(1))).is_some_and(|i| !ps[*i].keep.is_empty()))
+            .filter_map(|x| Some((x["n"].as_u64()? as usize, kind(x["problem"].as_str()?)?, x["reason"].as_str().unwrap_or("").to_string())))
+            .collect()
+    };
+    let all: Vec<usize> = (0..ps.len()).collect();
+    let first = bad(&llm.json_again(PLEDGE, &ask(&all), 3000, Duration::from_secs(120)).await.ok()?, &all);
+    let named: Vec<usize> = all.iter().copied().filter(|i| strict || first.iter().any(|(n, ..)| *n == i + 1)).collect();
+    if named.is_empty() {
+        return Some(vec![]);
+    }
+    let mut again = bad(&llm.json_again(PLEDGE, &ask(&named), 3000, Duration::from_secs(120)).await.ok()?, &named);
+    if strict {
+        again.extend(first.into_iter().filter(|(n, ..)| !again.iter().any(|(m, ..)| m == n)).collect::<Vec<_>>());
+    }
+    Some(again.into_iter().filter_map(|(n, kind, why)| {
+        let p = ps[*named.get(n.wrapping_sub(1))?];
+        Some(json!({ "promise": p.id, "at": format!("约定 {}", p.id), "who": "", "kind": kind, "quote": p.text, "basis": format!("你答应过{}：{}", name(&p.to), p.text), "why": why }))
+    }).collect())
 }
 
 /// 初审跑两遍取并集：单遍会随机漏，多出来的误报由复核去掉。
@@ -284,6 +393,10 @@ pub async fn audit(llm: &Llm, doc: &Value, proven: bool) -> anyhow::Result<Value
         Some(v) => issues.extend(v),
         None => failed += 1,
     }
+    match pledges(llm, &sc, &sc.promises.iter().map(|p| p.id.clone()).collect(), false).await {
+        Some(v) => issues.extend(v),
+        None => failed += 1,
+    }
     Ok(json!({ "certain": facts_told(&sc), "issues": issues, "unverified": dropped, "calls_failed": failed, "lines": ls.len(), "must_sources": must_sources(&sc).len(), "note": "issues 是读台词得出的，可能有误报；改之前先看原文，拿不准就问作者" }))
 }
 
@@ -307,6 +420,15 @@ mod tests {
 
     fn load(f: &str) -> Scenario {
         load_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../scenarios/{f}.yaml"))).unwrap()
+    }
+
+    #[test]
+    fn learning_later_is_not_turned_into_knowing_from_the_start() {
+        let old = serde_json::json!({ "facts": [{ "id": "f", "known_by": ["A"] }], "storylets": [] });
+        let mut new = serde_json::json!({ "facts": [{ "id": "f", "known_by": ["A", "B", "C"] }, { "id": "g", "known_by": ["B"] }], "storylets": [{ "effects": [{ "inform": { "fact": "f", "to": ["B"] } }] }] });
+        assert_eq!(early(&old, &new), vec![("f".to_string(), "B".to_string()), ("f".into(), "C".into())]);
+        keep_late(&old, &mut new, &mut Vec::new());
+        assert_eq!(new["facts"][0]["known_by"], serde_json::json!(["A", "C"]), "只退回故事里才得知的那个人");
     }
 
     #[test]

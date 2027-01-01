@@ -23,6 +23,11 @@ pub struct NodeStatus {
     pub unit: u32,
     pub fallback: bool,
     pub landing: Option<String>,
+    /// 演的是第几种局面，以及当时规则允许的有哪几种。
+    #[serde(default)]
+    pub scene: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<usize>,
 }
 
 /// 一次关系变化：复盘课第 3 层“关系为什么变了”用。推演期间不给学生看。
@@ -80,7 +85,16 @@ pub struct World {
     /// Pro：人物 Agent 之间的亲疏、心里话、每一步行动的记录。
     #[serde(default)]
     pub agents: crate::pro::Agents,
+    /// Standard：学生许下的约定。
+    #[serde(default, skip_serializing_if = "crate::promise::Promises::is_empty")]
+    pub promises: crate::promise::Promises,
     pub seq: u64,
+    /// Pro 的“固定”：人物按规则反应，文字用作者原文，同样的做法得到同样的经过。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
+    /// 这一局用过的模型名称。
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub models: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -97,6 +111,9 @@ pub struct Generated {
     pub narration: BTreeMap<u32, String>,
     /// 每节课的开场句（单元 → 文字）。
     pub opening: BTreeMap<u32, String>,
+    /// Standard / Pro：这一局每个节点挑中的局面（节点 id → 按先后愿意演的）。规则不允许的跳过；没写就按规则取第一种。
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub picked: BTreeMap<String, Vec<usize>>,
     /// 节点呈现的变体（“节点ID#呈现序号” → 文字）。
     pub pres: BTreeMap<String, String>,
     /// 生成调用次数（含失败），用于核对“每节课恰好一次”。
@@ -151,6 +168,9 @@ pub struct ActionReq {
     /// 需要接收者的卡（例如私下告诉某人）：接收的角色。
     #[serde(default)]
     pub to: Option<String>,
+    /// 学生在这一步里答应了什么（约定 id）。不合规矩的会被忽略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promise: Option<String>,
 }
 
 #[derive(Debug)]
@@ -257,7 +277,7 @@ pub(crate) fn learn(w: &mut World, who: &str, fact: &str, via: &str) -> bool {
     new
 }
 
-fn shift_rel(w: &mut World, role: &str, field: &str, delta: i32, cause: &str) {
+pub(crate) fn shift_rel(w: &mut World, role: &str, field: &str, delta: i32, cause: &str) {
     let r = w.rel.entry(role.to_string()).or_default();
     let v = if field == "trust" { &mut r.trust } else { &mut r.coop };
     let before = *v;
@@ -356,6 +376,7 @@ pub fn apply_action(sc: &Scenario, w: &mut World, req: &ActionReq) -> Result<Vec
     } else {
         None
     };
+    crate::promise::pass(sc, w, card.cost as i64);
     w.ap -= card.cost;
 
     let present: Vec<String> = match card.scope {
@@ -422,8 +443,12 @@ pub fn apply_action(sc: &Scenario, w: &mut World, req: &ActionReq) -> Result<Vec
             emit(w, &mut out, "narration", None, "没有明显的反应。".into(), vec![PLAYER.into()]);
         }
     }
+    crate::promise::on_action(sc, w, req);
     check_nodes(sc, w, false, &mut out);
     check_musts(sc, w, false, &mut out);
+    crate::promise::overtaken(sc, w);
+    crate::promise::deliver(sc, w, false, &present, &mut out);
+    crate::promise::make(sc, w, req, &present);
     w.history.push(Step::Act(req.clone()));
     Ok(out)
 }
@@ -442,14 +467,20 @@ fn check_nodes(sc: &Scenario, w: &mut World, force_end: bool, out: &mut Vec<Even
         if !(holds(w, &node.when) || fallback) {
             continue;
         }
-        let Some((pi, p)) = node.presentations.iter().enumerate().find(|(_, p)| holds(w, &p.when)) else { continue };
+        let choices: Vec<usize> = (0..node.presentations.len()).filter(|i| holds(w, &node.presentations[*i].when)).collect();
+        let Some(&first) = choices.first() else { continue };
+        // 没写“适合谁”的局面是兜底或旧写法，只有规则轮到它时才演，不拿去给模型挑
+        let choices: Vec<usize> = choices.into_iter().filter(|i| *i == first || !node.presentations[*i].fits.is_empty()).collect();
+        let pi = w.generated.picked.get(&node.id).and_then(|v| v.iter().find(|i| choices.contains(i))).copied().unwrap_or(first);
+        let p = &node.presentations[pi];
         let text = w.generated.pres.get(&format!("{}#{pi}", node.id)).cloned().unwrap_or_else(|| p.text.clone());
         let vis = match p.scope {
             Scope::Public => everyone(sc),
             Scope::Private => vec![PLAYER.to_string(), p.by.clone()],
         };
-        let learned = apply_effects(sc, w, &node.effects, &vis, &p.text);
-        w.nodes.insert(node.id.clone(), NodeStatus { unit: w.unit, fallback, landing: None });
+        let mut learned = apply_effects(sc, w, &node.effects, &vis, &p.text);
+        learned.extend(apply_effects(sc, w, &p.effects, &vis, &p.text));
+        w.nodes.insert(node.id.clone(), NodeStatus { unit: w.unit, fallback, landing: None, scene: pi, choices });
         let i = emit(w, out, "node", Some(&p.by), text, vis);
         out[i].revealed = learned;
         out[i].node = Some(node.id.clone());
@@ -496,8 +527,11 @@ pub fn finish_unit_with(sc: &Scenario, w: &mut World, gen: Option<&UnitGen>) -> 
     }
     let mut out = Vec::new();
     w.history.push(Step::Finish);
+    crate::promise::pass(sc, w, w.ap as i64);
     check_nodes(sc, w, true, &mut out);
     check_musts(sc, w, true, &mut out);
+    crate::promise::overtaken(sc, w);
+    crate::promise::deliver(sc, w, true, &[], &mut out);
     let u = w.unit;
     let pending: Vec<String> = w
         .nodes
@@ -507,7 +541,8 @@ pub fn finish_unit_with(sc: &Scenario, w: &mut World, gen: Option<&UnitGen>) -> 
         .collect();
     for id in pending {
         let node = sc.node(&id).expect("节点已校验");
-        let landing = node.landings.iter().find(|l| holds(w, &l.when)).map(|l| l.id.clone());
+        let set = w.nodes.get(&id).and_then(|s| node.presentations.get(s.scene)).and_then(|p| p.landing.clone());
+        let landing = set.or_else(|| node.landings.iter().find(|l| holds(w, &l.when)).map(|l| l.id.clone()));
         if let Some(s) = w.nodes.get_mut(&id) {
             s.landing = landing;
         }
@@ -793,6 +828,7 @@ pub fn report(sc: &Scenario, w: &World, events: &[Event], unit: u32) -> Report {
             open.push(o.text.clone());
         }
     }
+    open.extend(crate::promise::pending(sc, w));
     Report {
         unit,
         timeline,
@@ -919,6 +955,9 @@ pub struct Review {
     /// Pro，第 2 层起：每个时刻每个人心里在想什么。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thoughts: Option<Vec<crate::pro::Thought>>,
+    /// Pro，第 2 层起：幕后，谁在什么时候对谁做了什么。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backstage: Option<Vec<crate::lab::Beat>>,
 }
 
 pub const LAYER_TITLES: [&str; REVIEW_LAYERS as usize] =
@@ -1003,6 +1042,7 @@ pub fn review(sc: &Scenario, w: &World, events: &[Event]) -> Result<Review, Acti
         }),
         moments: (l >= 4).then(|| crate::whatif::moments(sc, w)),
         thoughts: (l >= 2 && !w.agents.thoughts.is_empty()).then(|| w.agents.thoughts.clone()),
+        backstage: (l >= 2 && w.agents.on).then(|| crate::lab::backstage(sc, w, events, false)),
     })
 }
 
@@ -1017,7 +1057,7 @@ mod tests {
     }
 
     fn act(sc: &Scenario, w: &mut World, log: &mut Vec<Event>, card: &str, target: Option<&str>) {
-        let ev = apply_action(sc, w, &ActionReq { card: card.into(), target: target.map(String::from), to: None }).unwrap();
+        let ev = apply_action(sc, w, &ActionReq { card: card.into(), target: target.map(String::from), to: None, promise: None }).unwrap();
         log.extend(ev);
     }
 
@@ -1060,13 +1100,13 @@ mod tests {
         let s = sc();
         let (mut w, mut log) = new_world(&s);
         w.knows.get_mut(PLAYER).unwrap().insert("rumor_quit".into());
-        let r = apply_action(&s, &mut w, &ActionReq { card: "tell_private".into(), target: Some("rumor_quit".into()), to: Some("B".into()) });
+        let r = apply_action(&s, &mut w, &ActionReq { card: "tell_private".into(), target: Some("rumor_quit".into()), to: Some("B".into()), promise: None });
         let ev = r.expect("能私下告诉");
         log.extend(ev);
         assert!(w.knows["B"].contains("rumor_quit"));
         assert!(!w.knows["A"].contains("rumor_quit"), "别人不该听到");
         assert!(log.iter().any(|e| e.text.contains("我没说要退出")), "应该触发写给周屿的反应");
-        let none = apply_action(&s, &mut w, &ActionReq { card: "tell_private".into(), target: Some("b_partial".into()), to: None });
+        let none = apply_action(&s, &mut w, &ActionReq { card: "tell_private".into(), target: Some("b_partial".into()), to: None, promise: None });
         assert!(none.is_err(), "没有接收者应当被拒绝");
     }
 
@@ -1076,7 +1116,7 @@ mod tests {
         let (mut w, mut log) = new_world(&s);
         let ids = |w: &World| player_view(&s, w, &[]).cards.into_iter().map(|c| c.id).collect::<Vec<_>>();
         assert!(!ids(&w).contains(&"deliver".to_string()), "没接活时不该看到履行承诺");
-        assert!(apply_action(&s, &mut w, &ActionReq { card: "deliver".into(), target: None, to: None }).is_err());
+        assert!(apply_action(&s, &mut w, &ActionReq { card: "deliver".into(), target: None, to: None, promise: None }).is_err());
         act(&s, &mut w, &mut log, "take_over", None);
         let now = ids(&w);
         assert!(now.contains(&"deliver".to_string()) && !now.contains(&"take_over".to_string()));
@@ -1096,7 +1136,7 @@ mod tests {
     fn cannot_relay_unknown_fact() {
         let s = sc();
         let (mut w, _) = new_world(&s);
-        let r = apply_action(&s, &mut w, &ActionReq { card: "relay_public".into(), target: Some("b_family".into()), to: None });
+        let r = apply_action(&s, &mut w, &ActionReq { card: "relay_public".into(), target: Some("b_family".into()), to: None, promise: None });
         assert!(matches!(r, Err(ActionError::BadTarget(_))));
         assert_eq!(w.ap, s.ap_per_unit, "被拒绝的行动不扣行动点");
     }
@@ -1148,7 +1188,7 @@ mod tests {
         for _ in 0..s.ap_per_unit {
             act(&s, &mut w, &mut log, "observe", None);
         }
-        let r = apply_action(&s, &mut w, &ActionReq { card: "observe".into(), target: None, to: None });
+        let r = apply_action(&s, &mut w, &ActionReq { card: "observe".into(), target: None, to: None, promise: None });
         assert!(matches!(r, Err(ActionError::NoAp { .. })));
     }
 

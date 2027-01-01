@@ -29,7 +29,7 @@ pub const SYSTEM: &str = "你在一个校园故事里扮演其中一个人物。
 
 const BOND: [&str; 7] = ["一见就躲", "在躲着", "有点疙瘩", "不太熟", "还算熟", "很亲近", "最亲近"];
 
-fn bond_word(v: i32) -> &'static str {
+pub(crate) fn bond_word(v: i32) -> &'static str {
     BOND[(v.clamp(-3, 3) + 3) as usize]
 }
 
@@ -115,6 +115,13 @@ fn turn(sc: &Scenario, w: &World, events: &[Event], real: usize, who: &str, move
         feel.push(format!("{}（{}）：{}", o.name, o.title, bond_word(pro::bond(w, who, &o.id))));
     }
     let bonds = format!("\n你和大家现在的关系：\n{}\n", feel.join("\n"));
+    // 主角亲口答应过他的事，只有他自己记得
+    let mine = |id: &str| crate::promise::def(sc, id).is_some_and(|d| d.to == who);
+    let word = match crate::promise::pending(sc, w).filter(|_| w.promises.open().is_some_and(|m| mine(&m.id))) {
+        Some(t) => format!("\n主角还没兑现的话：{}。你记着，但不知道结果，不要说已经做到或没做到。\n", t.replace(&format!("你答应过{}", r.name), "主角答应过你")),
+        None if w.promises.made.iter().any(|m| mine(&m.id)) => "\n主角答应过你的那件事，已经有结果了。\n".into(),
+        None => String::new(),
+    };
     let done: Vec<String> = w
         .agents
         .moves
@@ -140,7 +147,7 @@ fn turn(sc: &Scenario, w: &World, events: &[Event], real: usize, who: &str, move
         p.push_str(&format!("{i}. {}\n", describe(sc, m).replace(&r.name, "你")));
     }
     p.push_str("\n请输出 json。");
-    Turn { fixed, lines, settled, state: vec![("你知道的事", knows), ("关系", bonds), ("私下做过的", did)], first_only, ask: p }
+    Turn { fixed, lines, settled, state: vec![("你知道的事", knows), ("关系", bonds), ("私下做过的", did), ("答应过的", word)], first_only, ask: p }
 }
 
 fn norm(s: &str) -> Vec<char> {
@@ -278,8 +285,8 @@ async fn fresh_thoughts(llm: &Arc<Llm>, sc: &Scenario, w: &World, asks: &[Ask], 
         let mut msgs = sent[*i].clone();
         msgs.push(json!({ "role": "assistant", "content": json!({ "thought": t }).to_string() }));
         msgs.push(json!({ "role": "user", "content": format!("你刚才写的心里话“{t}”和你之前想过的“{old}”太像了。选择不变，换一个角度重写这句心里话：想一个具体的人、一句听到的话或一样东西，别用和之前一样的开头和句式。只输出 json：{{\"thought\": 字符串}}") }));
-        let llm = llm.clone();
-        set.spawn(async move { (k, llm.chat_retry(SYSTEM, &msgs, 150, Duration::from_secs(20)).await) });
+        let (llm, sys) = (llm.clone(), sc.voice(SYSTEM));
+        set.spawn(async move { (k, llm.chat_retry(&sys, &msgs, 150, Duration::from_secs(20)).await) });
     }
     while let Some(Ok((k, r))) = set.join_next().await {
         let (i, d) = &mut out[k];
@@ -302,11 +309,11 @@ async fn run(llm: &Arc<Llm>, talks: &Talks, game: &str, sc: &Scenario, w: &World
     let mut set = tokio::task::JoinSet::new();
     let sent: Vec<Vec<Value>> = asks.iter().map(|a| talks.messages(llm.chat, &format!("{game}:{}", a.who), &a.turn, KEEP)).collect();
     for (i, msgs) in sent.iter().enumerate() {
-        let llm = llm.clone();
+        let (llm, sys) = (llm.clone(), sc.voice(SYSTEM));
         let msgs = msgs.clone();
         set.spawn(async move {
             let t = Instant::now();
-            let r = llm.chat_retry(SYSTEM, &msgs, 300, Duration::from_secs(25)).await;
+            let r = llm.chat_retry(&sys, &msgs, 300, Duration::from_secs(25)).await;
             (i, r, t.elapsed().as_millis())
         });
     }

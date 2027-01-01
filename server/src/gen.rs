@@ -16,6 +16,7 @@ pub struct GenInput {
     pub prompt: String,
     pub pres: Vec<(String, String)>,
     pub last_unit: bool,
+    pub system: String,
 }
 
 /// `after` 是在副本上试运行收束之后的世界状态，`events` 含试运行产生的事件。
@@ -46,7 +47,7 @@ pub fn build_input(sc: &Scenario, after: &World, events: &[Event], unit: u32) ->
     let last_unit = after.chapter_done;
     let next = unit + 1;
     let mut pres = Vec::new();
-    if !last_unit {
+    if !last_unit && !after.promises.on {
         for n in &sc.nodes {
             let in_window = n.window[0] <= next && next <= n.window[1];
             let pending = after.nodes.get(&n.id).is_none_or(|s| s.unit == next);
@@ -73,13 +74,13 @@ pub fn build_input(sc: &Scenario, after: &World, events: &[Event], unit: u32) ->
     if last_unit {
         prompt.push_str("\n这是最后一节课，不需要 opening 和 pres。\n");
     } else {
-        prompt.push_str(&format!(
+        prompt.push_str(&if pres.is_empty() { format!("\n下一节课是第 {next} 节，不需要 pres。\n") } else { format!(
             "\n下一节课（第 {next} 节）可能出现的场面原文，请分别改写（意思、说话人、涉及的事实都不变，只换说法，长度相近）：\n{}\n",
             pres.iter().map(|(k, t)| format!("{k}：{t}")).collect::<Vec<_>>().join("\n")
-        ));
+        ) });
     }
     prompt.push_str("\n请输出 json。");
-    GenInput { prompt, pres, last_unit }
+    GenInput { prompt, pres, last_unit, system: sc.voice(system_prompt()) }
 }
 
 /// 桌上已经出现的东西及其描述：生成和导演都以此为准，不另编。
@@ -122,7 +123,7 @@ pub fn accept(v: &Value, input: &GenInput) -> UnitGen {
 }
 
 pub async fn generate(llm: &Llm, input: &GenInput) -> anyhow::Result<UnitGen> {
-    let v = llm.json_retry(system_prompt(), &input.prompt, 900, Duration::from_secs(25)).await?;
+    let v = llm.json_retry(&input.system, &input.prompt, 900, Duration::from_secs(25)).await?;
     Ok(accept(&v, input))
 }
 
@@ -133,7 +134,7 @@ mod tests {
 
     #[test]
     fn bad_fields_fall_back_individually() {
-        let input = GenInput { prompt: String::new(), pres: vec![("n2#0".into(), "场地缩小了一半，只能保留一半摊位。".into())], last_unit: false };
+        let input = GenInput { prompt: String::new(), pres: vec![("n2#0".into(), "场地缩小了一半，只能保留一半摊位。".into())], last_unit: false, system: String::new() };
         let v = json!({
             "narration": "你找周屿聊了聊，他说这周有点乱。屋里的气氛有点僵，大家都没多说话。",
             "opening": "周三放学后，活动室里有点闷。",
